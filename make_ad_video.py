@@ -4,7 +4,7 @@ Vertical 1080x1920 (Reels / Shorts / Facebook video), about 25 seconds, ends so 
 loops smoothly. Each day gets a different opening hook so the posts do not look identical.
 No paid tools and no internet are needed: pictures are drawn with Pillow, video made by ffmpeg.
 """
-import datetime, math, os, subprocess, sys
+import datetime, math, os, struct, subprocess, sys, tempfile, wave, random
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS = 1080, 1920, 24
@@ -147,7 +147,7 @@ STEPS = [
     ("5", "Clean clothes come back"),
 ]
 STEP_SECONDS = 4.0
-INTRO_SECONDS = 2.5
+INTRO_SECONDS = 4.0
 OUTRO_SECONDS = 4.5
 TOTAL = INTRO_SECONDS + STEP_SECONDS * len(STEPS) + OUTRO_SECONDS
 
@@ -261,22 +261,121 @@ def draw_frame(t, hook):
     return img
 
 
+# ---------- sound: voiceover + music ----------
+# Voices tried in order (Nigerian English first). If the free voice service is down,
+# the video is still made, just with music only, so the robot never breaks.
+VOICES = ["en-NG-EzinneNeural", "en-NG-AbeoNeural", "en-GB-SoniaNeural", "en-US-AriaNeural"]
+NARRATION = [
+    (0.3, "Need a laundry pickup? Here is how to book it in five easy steps."),
+    (INTRO_SECONDS + 0.2, "Step one. Tap the WhatsApp button."),
+    (INTRO_SECONDS + STEP_SECONDS * 1 + 0.2, "Step two. Say hello and ask for a pickup."),
+    (INTRO_SECONDS + STEP_SECONDS * 2 + 0.2, "Step three. Send your address, and the time."),
+    (INTRO_SECONDS + STEP_SECONDS * 3 + 0.2, "Step four. Our rider comes to your door."),
+    (INTRO_SECONDS + STEP_SECONDS * 4 + 0.2, "Step five. Your clean clothes come back to you."),
+    (INTRO_SECONDS + STEP_SECONDS * 5 + 0.3, "Tap the button now, and chat with Neatnaija on WhatsApp."),
+]
+
+
+def make_voice(workdir):
+    done = []
+    voice = None
+    for i, (start, text) in enumerate(NARRATION):
+        out = os.path.join(workdir, "v%d.mp3" % i)
+        for v in ([voice] if voice else VOICES):
+            r = subprocess.run([sys.executable, "-m", "edge_tts", "--voice", v, "--text", text,
+                                "--write-media", out], capture_output=True, text=True, timeout=90)
+            if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 1000:
+                voice = v
+                done.append((start, out))
+                break
+            print("Voice", v, "failed:", (r.stderr or r.stdout)[-160:].replace("\n", " "))
+        else:
+            print("No voice for line", i + 1, "- skipping it")
+    print("Voice lines made:", len(done), "of", len(NARRATION), "| voice:", voice)
+    return done
+
+
+def make_music(path, seconds):
+    """A soft, upbeat looping tune made from scratch (no downloads, no copyright)."""
+    sr = 22050
+    n = int(seconds * sr)
+    bpm = 104
+    beat = 60.0 / bpm
+    chords = [(220.0, 261.63, 329.63), (174.61, 220.0, 261.63), (261.63, 329.63, 392.0), (196.0, 246.94, 293.66)]
+    bass = [110.0, 87.31, 130.81, 98.0]
+    rnd = random.Random(7)
+    samples = [0.0] * n
+    for i in range(n):
+        t = i / sr
+        bar = int(t / (beat * 4)) % 4
+        bt = t % beat
+        pos = (t / beat)
+        v = 0.0
+        # bass note on every beat
+        env = math.exp(-bt * 5)
+        v += 0.30 * env * math.sin(2 * math.pi * bass[bar] * t)
+        # plucked arpeggio on every half beat
+        step = int(pos * 2) % 3
+        pt = (t % (beat / 2))
+        penv = math.exp(-pt * 12)
+        v += 0.16 * penv * math.sin(2 * math.pi * chords[bar][step] * 2 * t)
+        # soft hi-hat on off-beats
+        if int(pos * 2) % 2 == 1:
+            v += 0.05 * math.exp(-pt * 40) * rnd.uniform(-1, 1)
+        samples[i] = v
+    fade = int(1.0 * sr)
+    for i in range(fade):
+        k = i / fade
+        samples[i] *= k
+        samples[n - 1 - i] *= k
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 30000)) for x in samples))
+
+
+def mux(video_path, music_path, voices, out_path):
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-i", music_path]
+    for _, f in voices:
+        cmd += ["-i", f]
+    parts = ["[1:a]volume=0.5,aresample=44100[m]"]
+    labels = ["[m]"]
+    for i, (start, _) in enumerate(voices):
+        ms = int(start * 1000)
+        parts.append("[%d:a]aresample=44100,adelay=%d|%d,volume=1.6[a%d]" % (i + 2, ms, ms, i))
+        labels.append("[a%d]" % i)
+    parts.append("".join(labels) + "amix=inputs=%d:normalize=0:duration=longest[aout]" % len(labels))
+    cmd += ["-filter_complex", ";".join(parts), "-map", "0:v", "-map", "[aout]",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-t", str(TOTAL), "-movflags", "+faststart", out_path]
+    subprocess.run(cmd, check=True)
+
+
 def main(out_path):
     today = datetime.date.today()
     hook = HOOKS[today.toordinal() % len(HOOKS)]
     total_frames = int(TOTAL * FPS)
+    work = tempfile.mkdtemp()
+    silent = os.path.join(work, "silent.mp4")
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", str(W) + "x" + str(H), "-r", str(FPS), "-i", "-",
-           "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", out_path]
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", silent]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for i in range(total_frames):
         proc.stdin.write(draw_frame(i / FPS, hook).tobytes())
     proc.stdin.close()
     if proc.wait() != 0:
         raise SystemExit("ffmpeg failed")
-    print("Video saved:", out_path, "| hook:", hook, "| seconds:", round(TOTAL, 1))
+
+    music = os.path.join(work, "music.wav")
+    make_music(music, TOTAL)
+    voices = []
+    try:
+        voices = make_voice(work)
+    except Exception as e:
+        print("Voiceover skipped:", e)
+    mux(silent, music, voices, out_path)
+    print("Video saved:", out_path, "| hook:", hook, "| seconds:", round(TOTAL, 1), "| voice lines:", len(voices))
 
 
 if __name__ == "__main__":
