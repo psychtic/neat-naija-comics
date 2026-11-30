@@ -1,0 +1,26 @@
+name: Daily WhatsApp ad video
+on:
+  schedule:
+    - cron: "30 6 * * *"   # 7:30 AM Nigeria time
+  workflow_dispatch:
+jobs:
+  ad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Pillow
+        run: pip install pillow
+      - name: Make the ad video
+        env:
+          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER }}
+        run: python make_ad_video.py ad.mp4
+      - name: Keep the video for 14 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: neatnaija-ad-video
+          path: ad.mp4
+          retention-days: 14
