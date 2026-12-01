@@ -1049,6 +1049,7 @@ def main(out_path):
     S = SEASONS[season_for(TODAY)]
     _cache.clear()
 
+    print("WhatsApp number seen by the robot:", ("+" + NUMBER) if NUMBER else "NOT SET")
     stills = os.environ.get("STILLS")
     if stills:
         outdir = os.environ.get("STILLS_DIR", ".")
