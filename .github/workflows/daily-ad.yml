@@ -19,7 +19,7 @@ jobs:
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - name: Make the ad video
         env:
-          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER }}
+          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
         run: python make_ad_video.py ad.mp4
       - name: Keep the video for 14 days
         uses: actions/upload-artifact@v4
