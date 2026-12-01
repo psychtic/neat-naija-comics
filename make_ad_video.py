@@ -1,67 +1,164 @@
-"""Makes the daily Neatnaija 'how to book a laundry pickup on WhatsApp' explainer video.
+"""Neatnaija daily ad: 'How to book a laundry pickup on WhatsApp'.
 
-Vertical 1080x1920 (Reels / Shorts / Facebook video), about 25 seconds, ends so that it
-loops smoothly. Each day gets a different opening hook so the posts do not look identical.
-No paid tools and no internet are needed: pictures are drawn with Pillow, video made by ffmpeg.
+Vertical 1080x1920 video (~28 s) that loops smoothly. No voice: festive/seasonal background
+music only. The look, greeting, hook line and music change with the date (Christmas in December,
+New Year, Valentine, Independence Day, harmattan, rainy season, everyday).
+Everything is drawn with Pillow + numpy and joined by ffmpeg: free, offline, no downloads.
+
+Testing helpers (environment variables):
+  VIDEO_DATE=2026-12-05   pretend today is this date
+  STILLS=1,5,9  STILLS_DIR=/some/folder   save PNG frames at those seconds and stop
 """
-import datetime, math, os, struct, subprocess, sys, tempfile, wave, random
-from PIL import Image, ImageDraw, ImageFont
+import datetime, math, os, random, subprocess, sys, tempfile, wave
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 W, H, FPS = 1080, 1920, 24
-GREEN = (27, 138, 58)
-DARK = (14, 84, 36)
-WA = (37, 211, 102)
-BEIGE = (236, 229, 221)
 WHITE = (255, 255, 255)
-INK = (28, 28, 28)
-BUBBLE_ME = (217, 253, 211)
+WA = (37, 211, 102)
+WA_DARK = (14, 120, 60)
+BRAND = (27, 138, 58)
+GOLD = (255, 206, 92)
+RED = (214, 40, 57)
+INK = (28, 32, 34)
+GREY = (120, 128, 132)
 
-NUMBER = os.environ.get("WHATSAPP_NUMBER", "").strip()          # e.g. 2348012345678
+NUMBER = os.environ.get("WHATSAPP_NUMBER", "").strip()
 SHOW_NUMBER = ("+" + NUMBER) if NUMBER else "Tap the WhatsApp button"
 LINK = ("wa.me/" + NUMBER) if NUMBER else ""
+SERVICES = "Laundry   |   House   |   Office   |   Sofa & Carpet"
 
-HOOKS = [
-    "Laundry pile don tall?",
-    "No time to wash? We go come.",
-    "Wash day wahala? Done.",
-    "Book laundry pickup in 1 minute",
-    "Your clothes. Our work. Your phone.",
-    "Stop queueing. Start chatting.",
-    "Laundry pickup from your door",
-    "Too busy this week? Send a message.",
-    "Fresh clothes, zero stress",
-    "Sunday laundry? Not anymore.",
+# ======================================================================
+# Seasons
+# ======================================================================
+EVERYDAY_HOOKS = [
+    "Laundry pile don tall?", "No time to wash? We go come.", "Wash day wahala? Done.",
+    "Book laundry pickup in 1 minute", "Your clothes. Our work. Your phone.",
+    "Stop queueing. Start chatting.", "Laundry pickup from your door", "Fresh clothes, zero stress",
 ]
-SERVICES = "Laundry  |  House  |  Office  |  Sofa & Carpet"
 
-FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+SEASONS = {
+    "christmas": dict(
+        greeting="Merry Christmas!", outro=["Merry Christmas", "& Happy New Year!"],
+        hooks=["Christmas outfits? We got you.", "Get your clothes ready before the Christmas rush",
+               "Fresh and sharp this Christmas", "Spend Christmas with family, not with laundry",
+               "Christmas guests coming? Clean clothes, clean house", "Owambe season? Your outfit must shine"],
+        offer="Order early, before the Christmas rush",
+        msg1="Hello Neatnaija, I need a pickup for my Christmas outfits",
+        msg3="Merry Christmas! Our rider is on the way to you",
+        msg4="Your clothes are clean, pressed and ready for Christmas!",
+        bg=((12, 70, 46), (5, 30, 21)), decor="christmas", music="christmas", hat=True),
+    "newyear": dict(
+        greeting="Happy New Year!", outro=["Happy New Year", "from Neatnaija!"],
+        hooks=["New year, fresh start, fresh clothes", "Start the year with a clean wardrobe",
+               "New year, new you. Clean clothes included"],
+        offer="Start the year fresh. Book your pickup today",
+        msg1="Hello Neatnaija, I need a laundry pickup please",
+        msg3="Happy New Year! Our rider is on the way to you",
+        msg4="Your clothes are clean, pressed and ready for the new year!",
+        bg=((12, 28, 78), (6, 12, 40)), decor="confetti", music="upbeat", hat=False),
+    "valentine": dict(
+        greeting="Happy Valentine's!", outro=["Happy Valentine's", "from Neatnaija!"],
+        hooks=["Date night outfit ready? We got you", "Look good for the one you love"],
+        offer="Date outfit ready on time. Book your pickup",
+        msg1="Hello Neatnaija, I need a pickup for my date night outfit",
+        msg3="Confirmed! Our rider is on the way to you",
+        msg4="Your outfit is clean, pressed and date-night ready!",
+        bg=((92, 18, 52), (44, 8, 28)), decor="hearts", music="upbeat", hat=False),
+    "independence": dict(
+        greeting="Happy Independence Day!", outro=["Happy Independence", "Day, Nigeria!"],
+        hooks=["Green, white, green and fresh", "Celebrate Nigeria in clean clothes"],
+        offer="Celebrate in clean clothes. Book your pickup",
+        msg1="Hello Neatnaija, I need a laundry pickup please",
+        msg3="Confirmed! Our rider is on the way to you",
+        msg4="Your clothes are clean, pressed and on the way back to you",
+        bg=((14, 96, 48), (6, 44, 22)), decor="confetti", music="upbeat", hat=False),
+    "harmattan": dict(
+        greeting="Harmattan season", outro=["Stay fresh", "this harmattan!"],
+        hooks=["Harmattan dust on your clothes? We wash it away", "Dusty season? Clean clothes, no stress"],
+        offer="Beat the dust. Book your pickup today",
+        msg1="Hello Neatnaija, I need a laundry pickup please",
+        msg3="Confirmed! Our rider is on the way to you",
+        msg4="Your clothes are clean, dust-free and on the way back",
+        bg=((74, 58, 36), (34, 26, 16)), decor="none", music="upbeat", hat=False),
+    "rainy": dict(
+        greeting="Rainy season? No wahala", outro=["Wet weather?", "We dry your clothes!"],
+        hooks=["Rain no let your clothes dry?", "Wet clothes pile up? We go handle am"],
+        offer="We wash, dry and deliver. Book your pickup",
+        msg1="Hello Neatnaija, the rain won't let my clothes dry. I need a pickup",
+        msg3="No wahala! Our rider is on the way to you",
+        msg4="Your clothes are clean, fully dry and on the way back",
+        bg=((22, 62, 92), (8, 28, 46)), decor="none", music="upbeat", hat=False),
+    "everyday": dict(
+        greeting="Laundry pickup, made easy", outro=["That is all!", "Easy, right?"],
+        hooks=EVERYDAY_HOOKS,
+        offer="Clean clothes without the stress",
+        msg1="Hello Neatnaija, I need a laundry pickup please",
+        msg3="Confirmed! Our rider is on the way to you",
+        msg4="Your clothes are clean, pressed and on the way back to you",
+        bg=((14, 84, 48), (6, 40, 24)), decor="none", music="upbeat", hat=False),
+}
+
+
+def season_for(d):
+    md = (d.month, d.day)
+    if (12, 1) <= md <= (12, 26):
+        return "christmas"
+    if md >= (12, 27) or md <= (1, 6):
+        return "newyear"
+    if (2, 7) <= md <= (2, 14):
+        return "valentine"
+    if (9, 28) <= md <= (10, 2):
+        return "independence"
+    if (11, 1) <= md <= (11, 30) or (1, 7) <= md <= (2, 6):
+        return "harmattan"
+    if (4, 1) <= md <= (10, 31):
+        return "rainy"
+    return "everyday"
+
+
+# ======================================================================
+# Timeline
+# ======================================================================
+STEPS = ["Tap the WhatsApp button", "Say hello, ask for a pickup", "Send your address and time",
+         "We come to your door", "Clean clothes come back"]
+INTRO_S, STEP_S, OUTRO_S = 4.0, 4.0, 4.5
+TOTAL = INTRO_S + STEP_S * len(STEPS) + OUTRO_S
+
+S = SEASONS["everyday"]  # replaced in main()
+TODAY = datetime.date.today()
+
+
+# ======================================================================
+# Small helpers
+# ======================================================================
+SANS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+SERIF = ["/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"] + SANS
+_fonts = {}
 _cache = {}
+_tmp = ImageDraw.Draw(Image.new("RGB", (1, 1)))
 
 
-def font(size):
-    if size not in _cache:
-        for p in FONTS:
+def font(size, serif=False):
+    key = (int(size), serif)
+    if key not in _fonts:
+        for p in (SERIF if serif else SANS):
             if os.path.exists(p):
-                _cache[size] = ImageFont.truetype(p, size)
+                _fonts[key] = ImageFont.truetype(p, int(size))
                 break
         else:
-            _cache[size] = ImageFont.load_default(size)
-    return _cache[size]
+            _fonts[key] = ImageFont.load_default(int(size))
+    return _fonts[key]
 
 
-def wrap(d, text, f, max_w):
-    lines, cur = [], ""
-    for word in text.split():
-        t = (cur + " " + word).strip()
-        if d.textlength(t, font=f) <= max_w:
-            cur = t
-        else:
-            lines.append(cur)
-            cur = word
-    if cur:
-        lines.append(cur)
-    return lines
+def cached(key, fn):
+    if key not in _cache:
+        _cache[key] = fn()
+    return _cache[key]
+
+
+def lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
 
 
 def ease(t):
@@ -69,313 +166,914 @@ def ease(t):
     return 1 - (1 - t) ** 3
 
 
-def lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+def back(t):
+    t = max(0.0, min(1.0, t))
+    c1 = 1.70158
+    c3 = c1 + 1
+    return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
 
 
-# ---------- drawing helpers ----------
-def tick(d, x, y, size, color):
-    d.line((x, y + size * 0.55, x + size * 0.35, y + size * 0.9, x + size, y + size * 0.1), fill=color, width=max(4, size // 6), joint="curve")
+def wrap(text, f, max_w):
+    lines, cur = [], ""
+    for word in text.split():
+        t = (cur + " " + word).strip()
+        if _tmp.textlength(t, font=f) <= max_w:
+            cur = t
+        else:
+            if cur:
+                lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
 
 
-def whatsapp_logo(d, cx, cy, r):
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=WA)
-    d.ellipse((cx - r * 0.62, cy - r * 0.62, cx + r * 0.62, cy + r * 0.62), outline=WHITE, width=max(4, int(r * 0.12)))
-    d.polygon([(cx - r * 0.55, cy + r * 0.72), (cx - r * 0.5, cy + r * 0.25), (cx - r * 0.12, cy + r * 0.55)], fill=WHITE)
-    # phone handset hint
-    d.arc((cx - r * 0.3, cy - r * 0.3, cx + r * 0.3, cy + r * 0.3), 200, 340, fill=WHITE, width=max(4, int(r * 0.14)))
+def ss_sprite(w, h, fn, ss=3):
+    im = Image.new("RGBA", (int(w * ss), int(h * ss)), (0, 0, 0, 0))
+    fn(ImageDraw.Draw(im), ss)
+    return im.resize((int(w), int(h)), Image.LANCZOS)
 
 
-def button(d, cx, cy, w, h, label, scale=1.0, sub=None):
-    w, h = int(w * scale), int(h * scale)
-    box = (cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2)
-    d.rounded_rectangle((box[0], box[1] + 8, box[2], box[3] + 8), radius=h // 2, fill=DARK)
-    d.rounded_rectangle(box, radius=h // 2, fill=WA)
-    whatsapp_logo(d, box[0] + h // 2 + 8, cy, int(h * 0.30))
-    size = int(h * 0.34)
-    room = w - h - 30            # space left of the logo
-    while size > 20 and d.textlength(label, font=font(size)) > room:
+def text_sprite(text, size, color, serif=False, max_w=None, shadow=True, line_gap=1.18):
+    def build():
+        f = font(size, serif)
+        lines = wrap(text, f, max_w) if max_w else [text]
+        lh = int(size * line_gap)
+        w = int(max(_tmp.textlength(l, font=f) for l in lines)) + 16
+        h = lh * len(lines) + 14
+        im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        for i, l in enumerate(lines):
+            x = (w - _tmp.textlength(l, font=f)) / 2
+            y = 6 + i * lh
+            if shadow:
+                d.text((x + 2, y + 4), l, font=f, fill=(0, 0, 0, 120))
+            d.text((x, y), l, font=f, fill=tuple(color) + (255,))
+        return im
+    return cached(("txt", text, size, tuple(color), serif, max_w, shadow), build)
+
+
+def fit_size(text, max_w, size, serif=False):
+    while size > 24 and _tmp.textlength(text, font=font(size, serif)) > max_w:
         size -= 2
-    tx = box[0] + h + (room + 30) // 2 - 10
-    d.text((tx, cy - (14 if sub else 0)), label, font=font(size), fill=WHITE, anchor="mm")
-    if sub:
-        sub_size = int(h * 0.20)
-        while sub_size > 14 and d.textlength(sub, font=font(sub_size)) > room:
-            sub_size -= 2
-        d.text((tx, cy + int(h * 0.26)), sub, font=font(sub_size), fill=WHITE, anchor="mm")
+    return size
 
 
-def bubble(d, x, y, w, text, mine, alpha=1.0, name=None):
-    f = font(40)
-    lines = wrap(d, text, f, w - 60)
-    h = len(lines) * 52 + 50 + (36 if name else 0)
-    col = lerp(BEIGE, BUBBLE_ME if mine else WHITE, alpha)
-    if mine:
-        x = x + (420 - w) if False else x
-    d.rounded_rectangle((x, y, x + w, y + h), radius=34, fill=col)
-    ty = y + 24
-    if name:
-        d.text((x + 30, ty), name, font=font(30), fill=lerp(BEIGE, GREEN, alpha))
-        ty += 36
-    for i, ln in enumerate(lines):
-        d.text((x + 30, ty + i * 52), ln, font=f, fill=lerp(BEIGE, INK, alpha))
-    if mine:
-        tick(d, x + w - 70, y + h - 42, 22, lerp(BEIGE, (52, 152, 219), alpha))
-        tick(d, x + w - 52, y + h - 42, 22, lerp(BEIGE, (52, 152, 219), alpha))
-    return h
+def put(img, spr, cx, cy, alpha=1.0, scale=1.0):
+    if alpha <= 0.01 or scale <= 0.01:
+        return
+    s = spr
+    if abs(scale - 1.0) > 0.005:
+        s = spr.resize((max(1, int(spr.width * scale)), max(1, int(spr.height * scale))), Image.BICUBIC)
+    if alpha < 0.99:
+        a = s.getchannel("A").point([int(i * alpha) for i in range(256)])
+        s = s.copy()
+        s.putalpha(a)
+    img.paste(s, (int(cx - s.width / 2), int(cy - s.height / 2)), s)
 
 
-def phone(d, top, height):
-    x0, x1 = 90, W - 90
-    d.rounded_rectangle((x0 - 14, top - 14, x1 + 14, top + height + 14), radius=90, fill=(20, 20, 20))
-    d.rounded_rectangle((x0, top, x1, top + height), radius=76, fill=BEIGE)
-    d.rounded_rectangle((x0, top, x1, top + 150), radius=76, fill=GREEN)
-    d.rectangle((x0, top + 80, x1, top + 150), fill=GREEN)
-    d.ellipse((x0 + 34, top + 28, x0 + 124, top + 118), fill=WHITE)
-    d.text((x0 + 79, top + 73), "N", font=font(52), fill=GREEN, anchor="mm")
-    d.text((x0 + 150, top + 50), "Neatnaija", font=font(46), fill=WHITE)
-    d.text((x0 + 150, top + 104), "online", font=font(28), fill=(190, 235, 200))
-    return x0 + 36, top + 190, x1 - x0 - 72
+def gradient(top, bot):
+    ys = np.linspace(0, 1, H)[:, None, None]
+    arr = np.array(top)[None, None, :] * (1 - ys) + np.array(bot)[None, None, :] * ys
+    return Image.fromarray(np.broadcast_to(arr, (H, W, 3)).astype(np.uint8), "RGB")
 
 
-# ---------- the story: 5 steps ----------
-STEPS = [
-    ("1", "Tap the WhatsApp button"),
-    ("2", "Say hi and ask for a pickup"),
-    ("3", "Send your address and time"),
-    ("4", "We come to your door"),
-    ("5", "Clean clothes come back"),
-]
-STEP_SECONDS = 4.0
-INTRO_SECONDS = 4.0
-OUTRO_SECONDS = 4.5
-TOTAL = INTRO_SECONDS + STEP_SECONDS * len(STEPS) + OUTRO_SECONDS
+# ======================================================================
+# Sprites
+# ======================================================================
+def wa_logo(d, cx, cy, r, k):
+    cx, cy, r = cx * k, cy * k, r * k
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=WHITE)
+    d.ellipse((cx - r * 0.80, cy - r * 0.80, cx + r * 0.80, cy + r * 0.80), fill=WA)
+    d.polygon([(cx - r * 0.98, cy + r * 0.98), (cx - r * 0.90, cy + r * 0.30), (cx - r * 0.30, cy + r * 0.80)], fill=WHITE)
+    d.arc((cx - r * 0.42, cy - r * 0.42, cx + r * 0.42, cy + r * 0.42), 200, 340, fill=WHITE, width=max(3, int(r * 0.16)))
+    d.line((cx - r * 0.42, cy + r * 0.02, cx - r * 0.30, cy + r * 0.26), fill=WHITE, width=max(3, int(r * 0.16)))
+    d.line((cx + r * 0.42, cy + r * 0.02, cx + r * 0.30, cy + r * 0.26), fill=WHITE, width=max(3, int(r * 0.16)))
 
 
-def header(d, hook, step=None, p=1.0):
-    d.rectangle((0, 0, W, 300), fill=GREEN)
-    d.text((W // 2, 70), "NEATNAIJA", font=font(52), fill=(190, 235, 200), anchor="mm")
-    lines = wrap(d, hook, font(70), W - 120)[:2]
-    for i, ln in enumerate(lines):
-        d.text((W // 2, 160 + i * 80), ln, font=font(70), fill=WHITE, anchor="mm")
+def button_sprite(label, sub, w, h):
+    def build():
+        def fn(d, k):
+            d.rounded_rectangle((0, 10 * k, w * k, (h + 10) * k), radius=h * k // 2, fill=WA_DARK + (255,))
+            d.rounded_rectangle((0, 0, w * k, h * k), radius=h * k // 2, fill=WA + (255,))
+            wa_logo(d, h * 0.5, h * 0.5, h * 0.30, k)
+        im = ss_sprite(w, h + 12, fn)
+        d = ImageDraw.Draw(im)
+        room = w - h - 36
+        size = int(h * 0.36)
+        while size > 20 and d.textlength(label, font=font(size)) > room:
+            size -= 2
+        tx = h + (w - h) // 2 - 8
+        ty = h // 2 - (int(h * 0.13) if sub else 0)
+        d.text((tx, ty), label, font=font(size), fill=WHITE, anchor="mm")
+        if sub:
+            ssz = int(h * 0.21)
+            while ssz > 14 and d.textlength(sub, font=font(ssz)) > room:
+                ssz -= 2
+            d.text((tx, h // 2 + int(h * 0.25)), sub, font=font(ssz), fill=(235, 255, 240), anchor="mm")
+        return im
+    return cached(("btn", label, sub, w, h), build)
 
 
-def step_title(d, num, text, p):
-    a = ease(p * 3)
-    y = 345
-    col = lerp(WHITE, GREEN, a)
-    d.ellipse((90, y, 190, y + 100), fill=lerp(WHITE, GREEN, a))
-    d.text((140, y + 50), num, font=font(60), fill=WHITE, anchor="mm")
-    d.text((222, y + 50), text, font=font(54), fill=lerp(WHITE, INK, a), anchor="lm")
+def avatar_sprite(r, hat):
+    def build():
+        pad = int(r * 0.8) if hat else 0
+        w, h = 2 * r + (pad // 2), 2 * r + pad
+
+        def fn(d, k):
+            cx, cy, R = r * k, (r + pad) * k, r * k
+            d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=WHITE + (255,))
+            d.ellipse((cx - R * 0.90, cy - R * 0.90, cx + R * 0.90, cy + R * 0.90), fill=BRAND + (255,))
+            if hat:
+                d.polygon([(cx - 0.92 * R, cy - 0.42 * R), (cx + 0.92 * R, cy - 0.42 * R),
+                           (cx + 0.58 * R, cy - 1.30 * R), (cx + 0.05 * R, cy - 1.50 * R)], fill=RED + (255,))
+                d.rounded_rectangle((cx - 1.02 * R, cy - 0.66 * R, cx + 1.02 * R, cy - 0.24 * R), radius=int(0.2 * R), fill=WHITE + (255,))
+                d.ellipse((cx + 0.40 * R, cy - 1.72 * R, cx + 0.86 * R, cy - 1.26 * R), fill=WHITE + (255,))
+        im = ss_sprite(w, h, fn)
+        d = ImageDraw.Draw(im)
+        d.text((r, r + pad + int(r * 0.08)), "N", font=font(int(r * 1.15)), fill=WHITE, anchor="mm")
+        return im
+    return cached(("avatar", r, hat), build)
 
 
-def progress(d, idx, p):
-    y = H - 70
-    seg = (W - 180) // len(STEPS)
-    for i in range(len(STEPS)):
-        x = 90 + i * seg
-        d.rounded_rectangle((x, y, x + seg - 14, y + 14), radius=7, fill=(215, 215, 215))
-        fill = 1.0 if i < idx else (p if i == idx else 0.0)
-        if fill > 0:
-            d.rounded_rectangle((x, y, x + int((seg - 14) * fill), y + 14), radius=7, fill=GREEN)
+def chip_sprite():
+    def build():
+        av = avatar_sprite(46, S["hat"])
+        f1, f2 = font(44), font(26)
+        t1, t2 = "NEATNAIJA", "Laundry & Cleaning"
+        w = av.width + 24 + int(max(_tmp.textlength(t1, font=f1), _tmp.textlength(t2, font=f2))) + 12
+        im = Image.new("RGBA", (w, av.height), (0, 0, 0, 0))
+        im.paste(av, (0, 0), av)
+        d = ImageDraw.Draw(im)
+        base = av.height - 46
+        d.text((av.width + 24, base - 26), t1, font=f1, fill=WHITE + (255,), anchor="lm")
+        d.text((av.width + 24, base + 18), t2, font=f2, fill=GOLD + (255,), anchor="lm")
+        return im
+    return cached(("chip", S["hat"]), build)
 
 
-def draw_frame(t, hook):
-    img = Image.new("RGB", (W, H), WHITE)
+TREE_BAUBLES = []
+
+
+def tree_sprite():
+    def build():
+        w, h = 520, 720
+        TREE_BAUBLES.clear()
+        rnd = random.Random(5)
+
+        def fn(d, k):
+            P = lambda x, y: (x * k, y * k)
+            d.rectangle((228 * k, 630 * k, 292 * k, 700 * k), fill=(110, 70, 38, 255))
+            tiers = [(80, 300, 150, (18, 104, 58)), (200, 470, 205, (24, 124, 68)), (330, 640, 255, (32, 146, 80))]
+            for apex, base, hw, col in tiers:
+                d.polygon([P(260, apex), P(260 - hw, base), P(260 + hw, base)], fill=col + (255,))
+                d.polygon([P(260, apex), P(260 - hw * 0.15, base), P(260 - hw, base)], fill=lerp(col, (0, 0, 0), 0.14) + (255,))
+                # gold garland
+                d.line([P(260 - hw * 0.92, base - 8), P(260 - hw * 0.3, base - 58), P(260 + hw * 0.35, base - 36), P(260 + hw * 0.92, base - 70)], fill=GOLD + (255,), width=int(6 * k), joint="curve")
+            colors = [RED, GOLD, (70, 150, 255), (255, 255, 255), (255, 120, 60)]
+            for i in range(22):
+                tier = rnd.choice(tiers)
+                apex, base, hw, _ = tier
+                y = rnd.uniform(apex + (base - apex) * 0.35, base - 18)
+                half = hw * (y - apex) / (base - apex)
+                x = 260 + rnd.uniform(-half * 0.8, half * 0.8)
+                r = rnd.choice([11, 13, 15])
+                col = colors[i % len(colors)]
+                TREE_BAUBLES.append((x, y, col))
+                d.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=col + (255,))
+                d.ellipse(((x - r * 0.5) * k, (y - r * 0.6) * k, (x - r * 0.1) * k, (y - r * 0.2) * k), fill=(255, 255, 255, 170))
+            pts = []
+            for i in range(10):
+                ang = -math.pi / 2 + i * math.pi / 5
+                rad = 52 if i % 2 == 0 else 22
+                pts.append(P(260 + rad * math.cos(ang), 66 + rad * math.sin(ang)))
+            d.polygon(pts, fill=GOLD + (255,))
+        return ss_sprite(w, h, fn)
+    return cached(("tree",), build)
+
+
+def gift_sprite(color, size=170):
+    def build():
+        def fn(d, k):
+            s = size
+            d.rounded_rectangle((s * .10 * k, s * .38 * k, s * .90 * k, s * .94 * k), radius=int(8 * k), fill=color + (255,))
+            d.rounded_rectangle((s * .06 * k, s * .28 * k, s * .94 * k, s * .46 * k), radius=int(8 * k), fill=lerp(color, WHITE, 0.15) + (255,))
+            d.rectangle((s * .44 * k, s * .28 * k, s * .56 * k, s * .94 * k), fill=GOLD + (255,))
+            d.ellipse((s * .22 * k, s * .08 * k, s * .50 * k, s * .30 * k), outline=GOLD + (255,), width=int(9 * k))
+            d.ellipse((s * .50 * k, s * .08 * k, s * .78 * k, s * .30 * k), outline=GOLD + (255,), width=int(9 * k))
+            d.ellipse((s * .44 * k, s * .22 * k, s * .56 * k, s * .34 * k), fill=GOLD + (255,))
+        return ss_sprite(size, size, fn)
+    return cached(("gift", color, size), build)
+
+
+def bulb_sprite(color, level):
+    def build():
+        glow = Image.new("RGBA", (90, 90), (0, 0, 0, 0))
+        a = [0, 70, 130][level]
+        ImageDraw.Draw(glow).ellipse((22, 26, 68, 72), fill=tuple(color) + (a,))
+        glow = glow.filter(ImageFilter.GaussianBlur(10))
+        bright = [0.55, 0.8, 1.0][level]
+        col = tuple(int(c * bright + 255 * (bright - 0.8) * 0.3) if bright > 0.8 else int(c * bright) for c in color)
+        col = tuple(min(255, c) for c in col)
+
+        def fn(d, k):
+            d.rectangle((38 * k, 14 * k, 52 * k, 28 * k), fill=(40, 60, 50, 255))
+            d.ellipse((32 * k, 24 * k, 58 * k, 64 * k), fill=col + (255,))
+            d.ellipse((38 * k, 30 * k, 44 * k, 40 * k), fill=(255, 255, 255, 190))
+        body = ss_sprite(90, 90, fn)
+        glow.alpha_composite(body)
+        return glow
+    return cached(("bulb", tuple(color), level), build)
+
+
+def lights_wire():
+    def build():
+        def fn(d, k):
+            pts = [(x * k, (22 + 34 * math.sin(math.pi * ((x % 216) / 216))) * k) for x in range(0, W + 8, 6)]
+            d.line(pts, fill=(18, 40, 30, 255), width=int(5 * k), joint="curve")
+        return ss_sprite(W, 110, fn, ss=2)
+    return cached(("wire",), build)
+
+
+def heart_sprite(size, color):
+    def build():
+        def fn(d, k):
+            pts = []
+            for i in range(60):
+                t = i / 60 * 2 * math.pi
+                x = 16 * math.sin(t) ** 3
+                y = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))
+                pts.append(((size / 2 + x * size / 36) * k, (size / 2 + y * size / 36 - size * .04) * k))
+            d.polygon(pts, fill=color + (255,))
+        return ss_sprite(size, size, fn)
+    return cached(("heart", size, color), build)
+
+
+def soft_dot(r, alpha):
+    def build():
+        im = Image.new("RGBA", (r * 4, r * 4), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse((r, r, r * 3, r * 3), fill=(255, 255, 255, alpha))
+        return im.filter(ImageFilter.GaussianBlur(max(1, r * 0.35)))
+    return cached(("dot", r, alpha), build)
+
+
+def confetti_sprite(color, angle):
+    def build():
+        im = Image.new("RGBA", (34, 34), (0, 0, 0, 0))
+        ImageDraw.Draw(im).rectangle((12, 6, 22, 28), fill=tuple(color) + (255,))
+        return im.rotate(angle, resample=Image.BICUBIC)
+    return cached(("conf", tuple(color), angle), build)
+
+
+def particles():
+    def build():
+        rnd = random.Random(11)
+        out = []
+        decor = S["decor"]
+        if decor == "christmas":
+            for i in range(80):
+                r = rnd.choice([3, 4, 6, 8])
+                out.append(dict(spr=soft_dot(r, rnd.choice([150, 200, 235])), x=rnd.uniform(0, W), y=rnd.uniform(0, H + 60),
+                                v=rnd.uniform(60, 150) * (0.6 + r / 10), amp=rnd.uniform(15, 45), ph=rnd.uniform(0, 6.28)))
+        elif decor == "confetti":
+            cols = [GOLD, WHITE, (255, 90, 120), (90, 200, 255), (120, 230, 150)]
+            for i in range(60):
+                out.append(dict(spr=confetti_sprite(cols[i % len(cols)], rnd.choice([0, 30, 60, 90, 120, 150])), x=rnd.uniform(0, W),
+                                y=rnd.uniform(0, H + 60), v=rnd.uniform(90, 200), amp=rnd.uniform(20, 55), ph=rnd.uniform(0, 6.28)))
+        elif decor == "hearts":
+            for i in range(26):
+                sz = rnd.choice([34, 46, 60])
+                out.append(dict(spr=heart_sprite(sz, rnd.choice([(255, 110, 150), (255, 170, 190), (230, 60, 100)])), x=rnd.uniform(0, W),
+                                y=rnd.uniform(0, H + 80), v=-rnd.uniform(50, 110), amp=rnd.uniform(20, 50), ph=rnd.uniform(0, 6.28)))
+        return out
+    return cached(("parts", S["decor"]), build)
+
+
+def background():
+    def build():
+        img = gradient(*S["bg"]).convert("RGBA")
+        rnd = random.Random(3)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        # soft glow behind the phone area
+        d.ellipse((60, 520, W - 60, 1700), fill=lerp(S["bg"][0], (255, 255, 255), 0.16) + (120,))
+        cols = [GOLD, WHITE, RED] if S["decor"] == "christmas" else [GOLD, WHITE, (120, 220, 160)]
+        for i in range(16):
+            r = rnd.randint(40, 120)
+            x, y = rnd.randint(-40, W + 40), rnd.randint(-40, H + 40)
+            d.ellipse((x - r, y - r, x + r, y + r), fill=rnd.choice(cols) + (rnd.randint(14, 34),))
+        layer = layer.filter(ImageFilter.GaussianBlur(40))
+        img.alpha_composite(layer)
+        return img.convert("RGB")
+    return cached(("bg", S["decor"], S["bg"]), build)
+
+
+# ---------- phone ----------
+PX, PY, PW, PH, PM = 140, 500, 800, 1160, 60
+CHAT_X, CHAT_Y, CHAT_W, CHAT_H = PX + 34, PY + 196, PW - 68, PH - 360
+
+
+def phone_sprite():
+    def build():
+        w, h = PW + 2 * PM, PH + 2 * PM
+        sh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((PM, PM + 26, PM + PW, PM + PH + 26), radius=92, fill=(0, 0, 0, 150))
+        sh = sh.filter(ImageFilter.GaussianBlur(26))
+
+        def fn(d, k):
+            o = PM * k
+            d.rounded_rectangle((o, o, o + PW * k, o + PH * k), radius=92 * k, fill=(16, 18, 20, 255))
+            d.rounded_rectangle((o + 14 * k, o + 14 * k, o + (PW - 14) * k, o + (PH - 14) * k), radius=80 * k, fill=(236, 229, 221, 255))
+            d.rounded_rectangle((o + 14 * k, o + 14 * k, o + (PW - 14) * k, o + 190 * k), radius=80 * k, fill=BRAND + (255,))
+            d.rectangle((o + 14 * k, o + 110 * k, o + (PW - 14) * k, o + 190 * k), fill=BRAND + (255,))
+            d.rounded_rectangle((o + (PW / 2 - 78) * k, o + 24 * k, o + (PW / 2 + 78) * k, o + 52 * k), radius=14 * k, fill=(16, 18, 20, 255))
+            # input bar
+            by = PH - 128
+            d.rounded_rectangle((o + 34 * k, o + by * k, o + (PW - 140) * k, o + (by + 84) * k), radius=42 * k, fill=WHITE + (255,))
+            d.ellipse((o + (PW - 124) * k, o + by * k, o + (PW - 40) * k, o + (by + 84) * k), fill=WA + (255,))
+            mx, my = o + (PW - 82) * k, o + (by + 42) * k
+            d.rounded_rectangle((mx - 8 * k, my - 20 * k, mx + 8 * k, my + 8 * k), radius=8 * k, fill=WHITE + (255,))
+            d.arc((mx - 16 * k, my - 10 * k, mx + 16 * k, my + 20 * k), 0, 180, fill=WHITE + (255,), width=int(4 * k))
+            d.ellipse((o + 56 * k, o + (by + 26) * k, o + 88 * k, o + (by + 58) * k), outline=GREY + (255,), width=int(4 * k))
+        body = ss_sprite(w, h, fn)
+        sh.alpha_composite(body)
+        d = ImageDraw.Draw(sh)
+        d.text((PM + 60, PM + 36), "10:02", font=font(24), fill=WHITE, anchor="lm")
+        d.text((PM + PW - 60, PM + 36), "5G  100%", font=font(22), fill=WHITE, anchor="rm")
+        av = avatar_sprite(40, S["hat"])
+        sh.paste(av, (PM + 40, PM + 100 - (av.height - 80)), av)
+        d.text((PM + 140, PM + 122), "Neatnaija", font=font(42), fill=WHITE, anchor="lm")
+        d.text((PM + 140, PM + 164), "online", font=font(26), fill=(190, 235, 205), anchor="lm")
+        return sh
+    return cached(("phone", S["hat"]), build)
+
+
+def bubble_sprite(text, mine, name=None, stamp="10:02", maxw=560):
+    def build():
+        f = font(34)
+        lines = wrap(text, f, maxw - 56)
+        tw = max(_tmp.textlength(l, font=f) for l in lines)
+        w = int(max(tw + 56, 210, (_tmp.textlength(name, font=font(26)) + 56) if name else 0))
+        lh = 44
+        h = int(len(lines) * lh + 40 + (34 if name else 0) + 30)
+        ss = 3
+        col = (220, 248, 198) if mine else WHITE
+        im = Image.new("RGBA", ((w + 28) * ss, (h + 4) * ss), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        x0 = 14
+        d.rounded_rectangle((x0 * ss, 0, (x0 + w) * ss, h * ss), radius=26 * ss, fill=col + (255,))
+        if mine:
+            d.polygon([((x0 + w - 30) * ss, 0), ((x0 + w + 14) * ss, 0), ((x0 + w) * ss, 30 * ss)], fill=col + (255,))
+        else:
+            d.polygon([((x0 + 30) * ss, 0), (0, 0), (x0 * ss, 30 * ss)], fill=col + (255,))
+        y = 22
+        if name:
+            d.text(((x0 + 28) * ss, (y + 14) * ss), name, font=font(26 * ss), fill=BRAND + (255,), anchor="lm")
+            y += 34
+        for i, l in enumerate(lines):
+            d.text(((x0 + 28) * ss, (y + i * lh + 22) * ss), l, font=font(34 * ss), fill=INK + (255,), anchor="lm")
+        sy = (h - 20) * ss
+        d.text(((x0 + w - 24) * ss, sy), stamp, font=font(21 * ss), fill=(130, 140, 140, 255), anchor="rm")
+        if mine:
+            bx = (x0 + w - 24 - _tmp.textlength(stamp, font=font(21)) - 14)
+            for off in (0, 9):
+                d.line([((bx - 20 + off) * ss, (h - 19) * ss), ((bx - 14 + off) * ss, (h - 13) * ss), ((bx - 4 + off) * ss, (h - 26) * ss)],
+                       fill=(53, 152, 219, 255), width=3 * ss, joint="curve")
+        return im.resize((w + 28, h + 4), Image.LANCZOS)
+    return cached(("bubble", text, mine, name, stamp, maxw), build)
+
+
+def typing_sprite(active):
+    def build():
+        w, h = 170, 76
+
+        def fn(d, k):
+            d.rounded_rectangle((14 * k, 0, w * k, h * k), radius=30 * k, fill=WHITE + (255,))
+            d.polygon([(44 * k, 0), (0, 0), (14 * k, 28 * k)], fill=WHITE + (255,))
+            for i in range(3):
+                cx = (54 + i * 40) * k
+                cy = (h / 2 - (7 if i == active else 0)) * k
+                c = (90, 100, 105, 255) if i == active else (170, 178, 180, 255)
+                d.ellipse((cx - 9 * k, cy - 9 * k, cx + 9 * k, cy + 9 * k), fill=c)
+        return ss_sprite(w, h, fn)
+    return cached(("typing", active), build)
+
+
+def route_sprite(delivered):
+    def build():
+        w, h = 700, 214
+
+        def fn(d, k):
+            d.rounded_rectangle((0, 0, w * k, h * k), radius=28 * k, fill=WHITE + (255,))
+            d.rounded_rectangle((0, 0, w * k, h * k), radius=28 * k, outline=(205, 210, 212, 255), width=int(2 * k))
+            ry = 150
+            for x in range(70, 600, 26):
+                d.rounded_rectangle((x * k, (ry - 3) * k, (x + 14) * k, (ry + 3) * k), radius=3 * k, fill=(190, 196, 198, 255))
+            d.ellipse((46 * k, (ry - 24) * k, 94 * k, (ry + 24) * k), fill=BRAND + (255,))
+            hx = 624
+            d.polygon([(hx * k, (ry - 40) * k), ((hx + 36) * k, (ry - 8) * k), ((hx - 36) * k, (ry - 8) * k)], fill=(214, 70, 60, 255))
+            d.rectangle(((hx - 26) * k, (ry - 8) * k, (hx + 26) * k, (ry + 26) * k), fill=(240, 190, 90, 255))
+            d.rectangle(((hx - 7) * k, (ry + 4) * k, (hx + 7) * k, (ry + 26) * k), fill=(110, 70, 40, 255))
+        im = ss_sprite(w, h, fn)
+        d = ImageDraw.Draw(im)
+        d.text((36, 44), "Delivered to your door" if delivered else "Neatnaija rider", font=font(34), fill=INK, anchor="lm")
+        d.text((36, 90), "Clean clothes handed over" if delivered else "Arriving in about 8 minutes", font=font(26), fill=GREY, anchor="lm")
+        if delivered:
+            d.ellipse((w - 112, 20, w - 36, 96), fill=WA)
+            d.line([(w - 94, 58), (w - 80, 74), (w - 54, 40)], fill=WHITE, width=9, joint="curve")
+        return im
+    return cached(("route", delivered), build)
+
+
+def rider_sprite():
+    def build():
+        def fn(d, k):
+            d.ellipse((2 * k, 2 * k, 50 * k, 50 * k), fill=WHITE + (255,))
+            d.ellipse((8 * k, 8 * k, 44 * k, 44 * k), fill=WA + (255,))
+            d.polygon([(18 * k, 20 * k), (34 * k, 26 * k), (18 * k, 32 * k)], fill=WHITE + (255,))
+        return ss_sprite(52, 52, fn)
+    return cached(("rider",), build)
+
+
+def fbcard_sprite():
+    def build():
+        w, h = 880, 740
+        btn = (0, 0)
+
+        def fn(d, k):
+            d.rounded_rectangle((0, 0, w * k, h * k), radius=40 * k, fill=WHITE + (255,))
+        im = ss_sprite(w, h, fn)
+        cover = gradient(BRAND, (12, 90, 40)).resize((w, 1)).resize((w, 250)) if False else None
+        d = ImageDraw.Draw(im)
+        cov = Image.new("RGB", (w, 250), BRAND)
+        cd = ImageDraw.Draw(cov)
+        for i in range(250):
+            cd.line((0, i, w, i), fill=lerp((18, 120, 56), (10, 70, 36), i / 250))
+        for i in range(18):
+            r = random.Random(i)
+            x, y, rr = r.randint(0, w), r.randint(0, 230), r.randint(8, 30)
+            cd.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(34, 150, 74))
+        mask = Image.new("L", (w, 250), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, w, 330), radius=40, fill=255)
+        im.paste(cov, (0, 0), mask)
+        av = avatar_sprite(78, S["hat"])
+        im.paste(av, (46, 170 - (av.height - 156) - 0), av)
+        d.text((46 + 2 * 78 + 28, 300), "Neatnaija", font=font(58), fill=INK, anchor="lm")
+        d.text((46 + 2 * 78 + 28, 358), "Laundry & Cleaning Service", font=font(30), fill=GREY, anchor="lm")
+        d.line((46, 420, w - 46, 420), fill=(225, 228, 230), width=3)
+        # buttons row
+        by = 470
+        d.rounded_rectangle((46, by, 236, by + 104), radius=26, fill=(228, 232, 235))
+        d.text((141, by + 52), "Follow", font=font(34), fill=INK, anchor="mm")
+        d.rounded_rectangle((254, by, 464, by + 104), radius=26, fill=(228, 232, 235))
+        d.text((359, by + 52), "Message", font=font(34), fill=INK, anchor="mm")
+        wb = button_sprite("WhatsApp", None, 370, 104)
+        im.paste(wb, (484, by - 4), wb)
+        bx, byc = 484 + 185, by + 52
+        d.text((w // 2, 640), "Find the green WhatsApp button", font=font(32), fill=GREY, anchor="mm")
+        return im, (bx, byc)
+    return cached(("fbcard", S["hat"]), build)
+
+
+# ======================================================================
+# Scene drawing
+# ======================================================================
+def draw_decor_front(img, t):
+    if S["decor"] == "christmas":
+        wire = lights_wire()
+        img.paste(wire, (0, 0), wire)
+        cols = [RED, GOLD, (80, 170, 255), (90, 225, 130)]
+        for i in range(15):
+            x = 30 + i * 72
+            y = 22 + 34 * math.sin(math.pi * ((x % 216) / 216))
+            lvl = int(2.999 * (0.5 + 0.5 * math.sin(t * 2.6 + i * 1.9)))
+            b = bulb_sprite(cols[i % 4], lvl)
+            img.paste(b, (int(x - 45), int(y - 6)), b)
+
+
+def draw_particles(img, t):
+    for p in particles():
+        x = p["x"] + p["amp"] * math.sin(p["ph"] + t * 0.9)
+        y = (p["y"] + p["v"] * t) % (H + 80) - 40
+        s = p["spr"]
+        img.paste(s, (int(x - s.width / 2), int(y - s.height / 2)), s)
+
+
+def scene_chip(img, ps, alpha=1.0, y=190):
+    put(img, chip_sprite(), W // 2, y, alpha=alpha)
+
+
+def scene_intro(img, ps, t):
+    scene_chip(img, ps, ease(ps / 0.4))
+    g = S["greeting"]
+    size = fit_size(g, 960, 112, serif=True)
+    a = ease((ps - 0.15) / 0.5)
+    put(img, text_sprite(g, size, GOLD, serif=True), W // 2, 335 + (1 - a) * 30, alpha=a)
+    a = ease((ps - 0.5) / 0.5)
+    hook = S["hooks"][TODAY.toordinal() % len(S["hooks"])]
+    put(img, text_sprite(hook, 54, WHITE, max_w=900), W // 2, 470 + (1 - a) * 24, alpha=a)
+    # hero
+    sc = back((ps - 0.2) / 0.8)
+    if S["decor"] == "christmas":
+        tr = tree_sprite()
+        put(img, tr, W // 2, 940, scale=0.86 * sc)
+        if sc > 0.95:
+            for i, (bx, by, col) in enumerate(TREE_BAUBLES):
+                if math.sin(t * 3 + i * 1.3) > 0.55:
+                    x = W // 2 + (bx - 260) * 0.86
+                    y = 940 + (by - 360) * 0.86
+                    s = soft_dot(10, 190)
+                    img.paste(s, (int(x - s.width / 2), int(y - s.height / 2)), s)
+    else:
+        glow = soft_dot(90, 90)
+        put(img, glow, W // 2, 930, scale=2.2 * sc)
+        logo = ss_sprite(340, 340, lambda d, k: wa_logo(d, 170, 170, 150, k))
+        put(img, logo, W // 2, 930, scale=sc * (1 + 0.03 * math.sin(t * 4)))
+    a = ease((ps - 1.0) / 0.5)
+    put(img, text_sprite("Book your laundry pickup", 62, WHITE), W // 2, 1345 + (1 - a) * 20, alpha=a)
+    put(img, text_sprite("in 5 easy steps", 62, GOLD), W // 2, 1425 + (1 - a) * 20, alpha=a)
+    a = ease((ps - 1.4) / 0.5)
+    pulse = 1 + 0.035 * math.sin(t * 5)
+    put(img, button_sprite("WhatsApp", "No app to download", 780, 190), W // 2, 1620, alpha=a, scale=pulse)
+
+
+def scene_outro(img, ps, t):
+    scene_chip(img, ps, ease(ps / 0.4), y=190)
+    l1, l2 = S["outro"]
+    a = ease((ps - 0.1) / 0.5)
+    s1 = fit_size(l1, 960, 100, serif=True)
+    s2 = fit_size(l2, 960, 100, serif=True)
+    put(img, text_sprite(l1, s1, GOLD, serif=True), W // 2, 400 + (1 - a) * 28, alpha=a)
+    put(img, text_sprite(l2, s2, WHITE, serif=True), W // 2, 520 + (1 - a) * 28, alpha=a)
+    a = ease((ps - 0.4) / 0.5)
+    put(img, text_sprite(S["offer"], 44, WHITE, max_w=1000), W // 2, 690 + (1 - a) * 20, alpha=a)
+    # decoration
+    if S["decor"] == "christmas":
+        put(img, tree_sprite(), W // 2, 1010, scale=0.50 * back((ps - 0.2) / 0.6))
+        put(img, gift_sprite(RED), 230, 1060, scale=1.0 * back((ps - 0.3) / 0.6))
+        put(img, gift_sprite((40, 120, 220)), 850, 1070, scale=1.0 * back((ps - 0.4) / 0.6))
+    a = ease((ps - 0.7) / 0.5)
+    pulse = 1 + 0.04 * math.sin(t * 6)
+    put(img, button_sprite("Chat on WhatsApp", SHOW_NUMBER, 900, 220), W // 2, 1370, alpha=a, scale=pulse)
+    if LINK:
+        put(img, text_sprite(LINK, 46, GOLD), W // 2, 1545, alpha=a)
+    put(img, text_sprite(SERVICES, 34, (215, 235, 222)), W // 2, 1650, alpha=a)
+    put(img, text_sprite("Pickup  -  Wash  -  Delivery", 42, WHITE), W // 2, 1740, alpha=a)
+
+
+def input_text(step, p):
+    if step == 1:
+        full, a, b = S["msg1"], 0.06, 0.46
+    elif step == 2:
+        full, a, b = "12 Allen Avenue, Ikeja. Tomorrow 10am", 0.06, 0.46
+    else:
+        return ""
+    if p >= 0.5:
+        return ""
+    n = int(len(full) * max(0.0, min(1.0, (p - a) / (b - a))))
+    return full[:n]
+
+
+def scene_step(img, step, ps, t):
+    p = min(1.0, ps / STEP_S)
+    scene_chip(img, ps, 1.0, y=170)
+    a = ease(ps / 0.4)
+    put(img, text_sprite(S["greeting"], 50, GOLD, serif=True), W // 2, 275, alpha=a)
+    # step title pill
+    title = STEPS[step]
+    f = font(48)
+    tw = int(_tmp.textlength(title, font=f))
+    pw, ph = tw + 190, 112
+
+    def pill(d, k):
+        d.rounded_rectangle((0, 0, pw * k, ph * k), radius=56 * k, fill=WHITE + (255,))
+        d.ellipse((12 * k, 12 * k, (12 + 88) * k, (12 + 88) * k), fill=RED + (255,) if S["decor"] == "christmas" else BRAND + (255,))
+    pl = cached(("pill", title, S["decor"]), lambda: ss_sprite(pw, ph, pill))
+    pl = cached(("pill2", title, S["decor"]), lambda: _with_text(pl, title, str(step + 1), f))
+    slide = ease(ps / 0.45)
+    put(img, pl, W // 2 + (1 - slide) * 120, 392, alpha=slide)
+
+    if step == 0:
+        card, (bx, by) = fbcard_sprite()
+        cx, cy = W // 2, 960
+        put(img, card, cx, cy, alpha=ease(ps / 0.4), scale=0.98 + 0.02 * ease(ps / 0.6))
+        if p > 0.45:
+            q = (p - 0.45) / 0.5
+            rx = cx - card.width // 2 + bx
+            ry = cy - card.height // 2 + by
+            for k in range(2):
+                qq = max(0.0, q - k * 0.22)
+                r = 30 + qq * 120
+                al = int(200 * (1 - min(1, qq)))
+                lay = Image.new("RGBA", (int(r * 2 + 10), int(r * 2 + 10)), (0, 0, 0, 0))
+                ImageDraw.Draw(lay).ellipse((5, 5, r * 2 + 5, r * 2 + 5), outline=(255, 255, 255, al), width=8)
+                img.paste(lay, (int(rx - r - 5), int(ry - r - 5)), lay)
+            dot = soft_dot(14, 230)
+            img.paste(dot, (int(rx - dot.width / 2 + 40), int(ry - dot.height / 2 + 40)), dot)
+        put(img, text_sprite("Or tap the link in the caption", 40, WHITE), W // 2, 1420, alpha=ease((ps - 0.6) / 0.5))
+        return
+
+    put(img, phone_sprite(), PX + PW // 2, PY + PH // 2)
+
+    # ----- chat content -----
+    def vis(appear_step, appear_p):
+        if step > appear_step:
+            return 1.0
+        if step == appear_step:
+            return ease((p - appear_p) / 0.12) if p >= appear_p else 0.0
+        return 0.0
+
+    items = []
+    v = vis(1, 0.52)
+    if v > 0:
+        items.append(dict(spr=bubble_sprite(S["msg1"], True), mine=True, a=v))
+    v = vis(2, 0.52)
+    if v > 0:
+        items.append(dict(spr=bubble_sprite("12 Allen Avenue, Ikeja. Tomorrow 10am", True, stamp="10:03"), mine=True, a=v))
+    v = vis(3, 0.40)
+    if v > 0:
+        items.append(dict(spr=bubble_sprite(S["msg3"], False, name="Neatnaija", stamp="10:04"), mine=False, a=v))
+    elif step == 3 and 0.04 <= p < 0.40:
+        items.append(dict(spr=typing_sprite(int(t * 5) % 3), mine=False, a=ease((p - 0.04) / 0.08)))
+    v = vis(3, 0.58)
+    if v > 0:
+        delivered = step == 4 and p > 0.62
+        items.append(dict(spr=route_sprite(delivered), mine=False, a=v, route=True, pop=(back((p - 0.62) / 0.25) if (step == 4 and p > 0.62) else None)))
+    v = vis(4, 0.34)
+    if v > 0:
+        items.append(dict(spr=bubble_sprite(S["msg4"], False, name="Neatnaija", stamp="10:20"), mine=False, a=v))
+    elif step == 4 and 0.04 <= p < 0.34:
+        items.append(dict(spr=typing_sprite(int(t * 5) % 3), mine=False, a=ease((p - 0.04) / 0.08)))
+
+    gap = 22
+    total = lambda n: sum(it["spr"].height for it in items[:n]) + gap * max(0, n - 1)
+    n = len(items)
+    off_now = max(0, total(n) - CHAT_H + 10)
+    off_before = max(0, total(n - 1) - CHAT_H + 10) if n > 1 else 0
+    last_a = items[-1]["a"] if items else 1
+    scroll = off_before + (off_now - off_before) * ease(last_a)
+    layer = Image.new("RGBA", (CHAT_W, CHAT_H), (0, 0, 0, 0))
+    y = 6 - scroll
+    for it in items:
+        s = it["spr"]
+        x = CHAT_W - s.width if it["mine"] else 0
+        if it.get("route"):
+            x = (CHAT_W - s.width) // 2
+        rise = (1 - ease(it["a"])) * 26
+        sp = s
+        if it.get("pop"):
+            sc = 1 + 0.06 * math.sin(min(1, it["pop"]) * math.pi)
+            sp = s.resize((int(s.width * sc), int(s.height * sc)), Image.BICUBIC)
+        if it["a"] < 0.99:
+            al = sp.getchannel("A").point([int(i * it["a"]) for i in range(256)])
+            sp = sp.copy()
+            sp.putalpha(al)
+        layer.paste(sp, (int(x - (sp.width - s.width) / 2), int(y + rise - (sp.height - s.height) / 2)), sp)
+        if it.get("route") and it["a"] > 0.5:
+            q = 1.0 if step == 4 else min(1.0, max(0.0, (p - 0.58) / 0.40))
+            rx = 70 + q * (624 - 70 - 40)
+            r = rider_sprite()
+            layer.paste(r, (int(x + rx - 26), int(y + 150 - 26 + rise - 4)), r)
+        y += s.height + gap
+    img.paste(layer, (CHAT_X, CHAT_Y), layer)
+
+    # typed text (or placeholder) in the input bar
+    txt = input_text(step, p)
     d = ImageDraw.Draw(img)
-    header(d, hook)
+    if txt:
+        shown = txt[-24:] + ("|" if int(t * 3) % 2 == 0 else "")
+        d.text((PX + 100, PY + PH - 128 + 42), shown, font=font(30), fill=INK, anchor="lm")
+    else:
+        d.text((PX + 100, PY + PH - 128 + 42), "Message", font=font(30), fill=(165, 170, 172), anchor="lm")
 
-    # ---- intro ----
-    if t < INTRO_SECONDS:
-        p = t / INTRO_SECONDS
-        d.text((W // 2, 520), "Book a laundry pickup", font=font(78), fill=INK, anchor="mm")
-        d.text((W // 2, 620), "in 5 easy steps", font=font(78), fill=GREEN, anchor="mm")
-        s = 1 + 0.05 * math.sin(p * math.pi * 4)
-        button(d, W // 2, 960, 760, 190, "WhatsApp", scale=s, sub="No app to download")
-        d.text((W // 2, 1250), SERVICES, font=font(36), fill=(90, 90, 90), anchor="mm")
-        return img
+    # progress
+    seg = 120
+    x0 = (W - (seg * 5 + 14 * 4)) // 2
+    d = ImageDraw.Draw(img)
+    for i in range(5):
+        x = x0 + i * (seg + 14)
+        d.rounded_rectangle((x, 1790, x + seg, 1802), radius=6, fill=(255, 255, 255, 60) if False else lerp(S["bg"][1], WHITE, 0.25))
+        fill = 1.0 if i < step else (p if i == step else 0)
+        if fill > 0:
+            d.rounded_rectangle((x, 1790, x + int(seg * fill), 1802), radius=6, fill=GOLD)
+    if S["decor"] == "christmas":
+        put(img, gift_sprite(RED, 150), 110, 1790)
+        put(img, gift_sprite((40, 120, 220), 150), W - 110, 1796)
 
-    # ---- outro ----
-    if t >= INTRO_SECONDS + STEP_SECONDS * len(STEPS):
-        p = (t - INTRO_SECONDS - STEP_SECONDS * len(STEPS)) / OUTRO_SECONDS
-        d.text((W // 2, 520), "That is all!", font=font(90), fill=GREEN, anchor="mm")
-        d.text((W // 2, 640), "Clean clothes without the stress", font=font(46), fill=INK, anchor="mm")
-        s = 1 + 0.05 * math.sin(p * math.pi * 6)
-        button(d, W // 2, 960, 860, 220, "Chat on WhatsApp", scale=s, sub=SHOW_NUMBER)
-        if LINK:
-            d.text((W // 2, 1150), LINK, font=font(44), fill=GREEN, anchor="mm")
-        d.text((W // 2, 1300), SERVICES, font=font(36), fill=(90, 90, 90), anchor="mm")
-        d.text((W // 2, 1420), "Pickup  -  Wash  -  Delivery", font=font(44), fill=INK, anchor="mm")
-        # fade to the first frame so the loop feels smooth
-        if p > 0.85:
-            f = (p - 0.85) / 0.15
-            fade = Image.new("RGB", (W, H), WHITE)
-            return Image.blend(img, fade, ease(f) * 0.9)
-        return img
 
-    # ---- the 5 steps ----
-    st = t - INTRO_SECONDS
-    idx = min(int(st // STEP_SECONDS), len(STEPS) - 1)
-    p = (st - idx * STEP_SECONDS) / STEP_SECONDS
-    num, text = STEPS[idx]
-    step_title(d, num, text, p)
-    progress(d, idx, p)
+def _with_text(base, title, num, f):
+    im = base.copy()
+    d = ImageDraw.Draw(im)
+    d.text((56, 57), num, font=font(54), fill=WHITE, anchor="mm")
+    d.text((124, 56), title, font=f, fill=INK, anchor="lm")
+    return im
 
-    if idx == 0:
-        # a hand taps a big button
-        s = 1 + 0.06 * math.sin(p * math.pi * 6)
-        button(d, W // 2, 900, 800, 200, "WhatsApp", scale=s, sub="Chat with Neatnaija")
-        d.text((W // 2, 1100), "Find it on our Facebook page", font=font(44), fill=INK, anchor="mm")
-        d.text((W // 2, 1180), "or tap the link below", font=font(44), fill=INK, anchor="mm")
-        # tap ripple
-        if p > 0.5:
-            r = int(40 + (p - 0.5) * 260)
-            d.ellipse((W // 2 + 200 - r, 960 - r, W // 2 + 200 + r, 960 + r), outline=GREEN, width=8)
-            d.ellipse((W // 2 + 180, 940, W // 2 + 220, 980), fill=INK)
-        return img
 
-    top, height = 470, 1280
-    cx, cy, cw = phone(d, top, height)
-    y = cy + 20
-    msgs = []
-    if idx >= 1:
-        msgs.append(("Hello Neatnaija, I need a laundry pickup please", True, 1 if idx > 1 else p))
-    if idx >= 2:
-        msgs.append(("12 Allen Avenue, Ikeja. Tomorrow 10am", True, 1 if idx > 2 else p))
-    if idx >= 3:
-        msgs.append(("Confirmed! Our rider is on the way to you", False, 1 if idx > 3 else p))
-    if idx >= 4:
-        msgs.append(("Your clothes are clean, pressed and on the way back to you", False, p))
-    for text_m, mine, a in msgs:
-        a = ease(a * 2.2)
-        w = 640
-        x = cx + (cw - w if mine else 0)
-        h = bubble(d, x, y + int((1 - a) * 40), w, text_m, mine, alpha=a, name=None if mine else "Neatnaija")
-        y += h + 30
-    if idx == 3:
-        # rider arrives bar
-        bw = int((cw - 40) * ease(p))
-        d.rounded_rectangle((cx + 20, top + height - 150, cx + cw - 20, top + height - 120), radius=15, fill=(210, 210, 210))
-        d.rounded_rectangle((cx + 20, top + height - 150, cx + 20 + bw, top + height - 120), radius=15, fill=WA)
-        d.text((cx + cw // 2, top + height - 190), "Rider on the way", font=font(34), fill=INK, anchor="mm")
+def scene_index(t):
+    if t < INTRO_S:
+        return 0, t
+    st = t - INTRO_S
+    if st < STEP_S * len(STEPS):
+        i = int(st // STEP_S)
+        return 1 + i, st - i * STEP_S
+    return 1 + len(STEPS), st - STEP_S * len(STEPS)
+
+
+def scene_frame(t, scene, ps):
+    img = background().copy()
+    draw_particles(img, t)
+    if scene == 0:
+        scene_intro(img, ps, t)
+    elif scene <= len(STEPS):
+        scene_step(img, scene - 1, ps, t)
+    else:
+        scene_outro(img, ps, t)
+    draw_decor_front(img, t)
     return img
 
 
-# ---------- sound: voiceover + music ----------
-# Voices tried in order (Nigerian English first). If the free voice service is down,
-# the video is still made, just with music only, so the robot never breaks.
-VOICES = ["en-NG-EzinneNeural", "en-NG-AbeoNeural", "en-GB-SoniaNeural", "en-US-AriaNeural"]
-NARRATION = [
-    (0.3, "Need a laundry pickup? Here is how to book it in five easy steps."),
-    (INTRO_SECONDS + 0.2, "Step one. Tap the WhatsApp button."),
-    (INTRO_SECONDS + STEP_SECONDS * 1 + 0.2, "Step two. Say hello and ask for a pickup."),
-    (INTRO_SECONDS + STEP_SECONDS * 2 + 0.2, "Step three. Send your address, and the time."),
-    (INTRO_SECONDS + STEP_SECONDS * 3 + 0.2, "Step four. Our rider comes to your door."),
-    (INTRO_SECONDS + STEP_SECONDS * 4 + 0.2, "Step five. Your clean clothes come back to you."),
-    (INTRO_SECONDS + STEP_SECONDS * 5 + 0.3, "Tap the button now, and chat with Neatnaija on WhatsApp."),
-]
+def draw_frame(t):
+    scene, ps = scene_index(t)
+    img = scene_frame(t, scene, ps)
+    if scene > 0 and ps < 0.30:
+        prev_len = INTRO_S if scene == 1 else STEP_S
+        prev = scene_frame(t, scene - 1, prev_len + ps)
+        img = Image.blend(prev, img, ease(ps / 0.30))
+    if t > TOTAL - 0.5:
+        first = scene_frame(t, 0, 0.0)
+        img = Image.blend(img, first, ease((t - (TOTAL - 0.5)) / 0.5))
+    return img
 
 
-def make_voice(workdir):
-    done = []
-    voice = None
-    for i, (start, text) in enumerate(NARRATION):
-        out = os.path.join(workdir, "v%d.mp3" % i)
-        for v in ([voice] if voice else VOICES):
-            r = subprocess.run([sys.executable, "-m", "edge_tts", "--voice", v, "--text", text,
-                                "--write-media", out], capture_output=True, text=True, timeout=90)
-            if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 1000:
-                voice = v
-                done.append((start, out))
-                break
-            print("Voice", v, "failed:", (r.stderr or r.stdout)[-160:].replace("\n", " "))
-        else:
-            print("No voice for line", i + 1, "- skipping it")
-    print("Voice lines made:", len(done), "of", len(NARRATION), "| voice:", voice)
-    return done
+# ======================================================================
+# Music (made from scratch: public-domain carols, or an upbeat loop)
+# ======================================================================
+SR = 44100
 
 
-def make_music(path, seconds):
-    """A soft, upbeat looping tune made from scratch (no downloads, no copyright)."""
-    sr = 22050
-    n = int(seconds * sr)
-    bpm = 104
+def _add(buf, start, sig):
+    i = int(start * SR)
+    if i >= len(buf):
+        return
+    j = min(len(buf), i + len(sig))
+    buf[i:j] += sig[:j - i]
+
+
+def _bell(freq, dur, vel):
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    env = np.exp(-t * 3.0) * (1 - np.exp(-t * 600))
+    sig = np.sin(2 * np.pi * freq * t) + 0.45 * np.sin(2 * np.pi * freq * 2.0 * t) * np.exp(-t * 4) + 0.22 * np.sin(2 * np.pi * freq * 3.01 * t) * np.exp(-t * 8) + 0.10 * np.sin(2 * np.pi * freq * 5.4 * t) * np.exp(-t * 14)
+    return sig * env * vel
+
+
+def _pad(freqs, dur, vel):
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    env = np.minimum(1, t / 0.25) * np.exp(-t * 0.35) * np.minimum(1, (dur - t) / 0.25)
+    sig = sum(np.sin(2 * np.pi * f * t) + 0.3 * np.sin(2 * np.pi * f * 2 * t) for f in freqs)
+    return sig * env * vel
+
+
+def _bass(freq, dur, vel):
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    return np.sin(2 * np.pi * freq * t) * np.exp(-t * 3.2) * (1 - np.exp(-t * 300)) * vel
+
+
+def _jingle(rng, vel):
+    n = int(SR * 0.16)
+    t = np.arange(n) / SR
+    sig = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) for f in (3900, 4700, 5600, 6800))
+    return sig * np.exp(-t * 30) * vel
+
+
+NOTE = {"C4": 261.63, "D4": 293.66, "E4": 329.63, "F4": 349.23, "G4": 392.0, "A4": 440.0, "B4": 493.88, "C5": 523.25,
+        "F#4": 369.99}
+CHORD = {"C": (130.81, 164.81, 196.0), "F": (174.61, 220.0, 261.63), "G": (196.0, 246.94, 293.66), "D": (146.83, 185.0, 220.0),
+         "Am": (220.0, 261.63, 329.63)}
+ROOT = {"C": 65.41, "F": 87.31, "G": 98.0, "D": 73.42, "Am": 110.0}
+
+JINGLE = dict(bpm=132, beats=4, tune=[("E4", 1), ("E4", 1), ("E4", 2), ("E4", 1), ("E4", 1), ("E4", 2), ("E4", 1), ("G4", 1), ("C4", 1.5), ("D4", .5), ("E4", 4),
+                                      ("F4", 1), ("F4", 1), ("F4", 1.5), ("F4", .5), ("F4", 1), ("E4", 1), ("E4", 1), ("E4", .5), ("E4", .5), ("E4", 1), ("D4", 1), ("D4", 1), ("E4", 1), ("D4", 2), ("G4", 2)],
+              chords=["C", "C", "C", "C", "F", "C", "G", "G"])
+WISH = dict(bpm=126, beats=3, tune=[("D4", 1), ("G4", 1), ("G4", .5), ("A4", .5), ("G4", .5), ("F#4", .5), ("E4", 1), ("E4", 1), ("E4", 1), ("A4", 1), ("A4", .5), ("B4", .5), ("A4", .5), ("G4", .5),
+                                    ("F#4", 1), ("D4", 1), ("D4", 1), ("B4", 1), ("B4", .5), ("C5", .5), ("B4", .5), ("A4", .5), ("G4", 1), ("E4", 1), ("D4", .5), ("D4", .5), ("E4", 1), ("A4", 1), ("F#4", 1), ("G4", 3)],
+            chords=["G", "G", "C", "D", "D", "G", "G", "D", "G"])
+
+
+def make_christmas_music(path, seconds, which):
+    spec = JINGLE if which == 0 else WISH
+    beat = 60.0 / spec["bpm"]
+    bpm_len = spec["beats"]
+    rng = random.Random(9)
+    buf = np.zeros(int(SR * seconds) + SR)
+    tune_beats = sum(d for _, d in spec["tune"])
+    lead_in = 0 if which == 0 else 0
+    loop = 0
+    while loop * tune_beats * beat < seconds:
+        base = loop * tune_beats * beat
+        pos = 0.0
+        for name, d in spec["tune"]:
+            st = base + pos * beat
+            _add(buf, st, _bell(NOTE[name] * 2, min(2.5, d * beat + 0.6), 0.55))
+            pos += d
+        nmeas = int(math.ceil(tune_beats / bpm_len))
+        for m in range(nmeas):
+            ch = spec["chords"][m % len(spec["chords"])]
+            st = base + m * bpm_len * beat
+            _add(buf, st, _pad(CHORD[ch], bpm_len * beat, 0.07))
+            _add(buf, st, _bass(ROOT[ch] * 2, beat * 1.8, 0.33))
+            if bpm_len == 4:
+                _add(buf, st + 2 * beat, _bass(ROOT[ch] * 2, beat * 1.8, 0.28))
+        steps = int(tune_beats * 2)
+        for k in range(steps):
+            _add(buf, base + k * beat / 2, _jingle(rng, 0.075 if k % 2 == 0 else 0.045))
+        loop += 1
+    buf = buf[:int(SR * seconds)]
+    return _finish(buf, path, seconds)
+
+
+def make_upbeat_music(path, seconds):
+    bpm = 108
     beat = 60.0 / bpm
-    chords = [(220.0, 261.63, 329.63), (174.61, 220.0, 261.63), (261.63, 329.63, 392.0), (196.0, 246.94, 293.66)]
-    bass = [110.0, 87.31, 130.81, 98.0]
-    rnd = random.Random(7)
-    samples = [0.0] * n
-    for i in range(n):
-        t = i / sr
-        bar = int(t / (beat * 4)) % 4
-        bt = t % beat
-        pos = (t / beat)
-        v = 0.0
-        # bass note on every beat
-        env = math.exp(-bt * 5)
-        v += 0.30 * env * math.sin(2 * math.pi * bass[bar] * t)
-        # plucked arpeggio on every half beat
-        step = int(pos * 2) % 3
-        pt = (t % (beat / 2))
-        penv = math.exp(-pt * 12)
-        v += 0.16 * penv * math.sin(2 * math.pi * chords[bar][step] * 2 * t)
-        # soft hi-hat on off-beats
-        if int(pos * 2) % 2 == 1:
-            v += 0.05 * math.exp(-pt * 40) * rnd.uniform(-1, 1)
-        samples[i] = v
-    fade = int(1.0 * sr)
-    for i in range(fade):
-        k = i / fade
-        samples[i] *= k
-        samples[n - 1 - i] *= k
+    prog = ["Am", "F", "C", "G"]
+    rng = random.Random(4)
+    buf = np.zeros(int(SR * seconds) + SR)
+    bars = int(seconds / (beat * 4)) + 1
+    for m in range(bars):
+        ch = prog[m % 4]
+        st = m * 4 * beat
+        _add(buf, st, _pad(CHORD[ch], 4 * beat, 0.08))
+        for b in range(4):
+            _add(buf, st + b * beat, _bass(ROOT[ch] * 2, beat * 0.9, 0.34))
+        for k in range(8):
+            f = CHORD[ch][k % 3] * 2
+            _add(buf, st + k * beat / 2, _bell(f, 0.5, 0.20))
+            if k % 2 == 1:
+                _add(buf, st + k * beat / 2, _jingle(rng, 0.05))
+    return _finish(buf[:int(SR * seconds)], path, seconds)
+
+
+def _finish(buf, path, seconds):
+    # a little echo for warmth
+    for delay, gain in ((0.19, 0.22), (0.41, 0.12)):
+        d = int(delay * SR)
+        buf[d:] += buf[:-d] * gain
+    fade = int(1.2 * SR)
+    buf[:int(0.3 * SR)] *= np.linspace(0, 1, int(0.3 * SR))
+    buf[-fade:] *= np.linspace(1, 0, fade)
+    peak = float(np.max(np.abs(buf))) or 1.0
+    buf = buf / peak * 0.9
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(sr)
-        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 30000)) for x in samples))
+        w.setframerate(SR)
+        w.writeframes((buf * 32000).astype(np.int16).tobytes())
 
 
-def mux(video_path, music_path, voices, out_path):
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-i", music_path]
-    for _, f in voices:
-        cmd += ["-i", f]
-    parts = ["[1:a]volume=0.5,aresample=44100[m]"]
-    labels = ["[m]"]
-    for i, (start, _) in enumerate(voices):
-        ms = int(start * 1000)
-        parts.append("[%d:a]aresample=44100,adelay=%d|%d,volume=1.6[a%d]" % (i + 2, ms, ms, i))
-        labels.append("[a%d]" % i)
-    parts.append("".join(labels) + "amix=inputs=%d:normalize=0:duration=longest[aout]" % len(labels))
-    cmd += ["-filter_complex", ";".join(parts), "-map", "0:v", "-map", "[aout]",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-t", str(TOTAL), "-movflags", "+faststart", out_path]
-    subprocess.run(cmd, check=True)
+def make_music(path):
+    if S["music"] == "christmas":
+        make_christmas_music(path, TOTAL, TODAY.toordinal() % 2)
+    else:
+        make_upbeat_music(path, TOTAL)
 
 
+# ======================================================================
+# Main
+# ======================================================================
 def main(out_path):
-    today = datetime.date.today()
-    hook = HOOKS[today.toordinal() % len(HOOKS)]
-    total_frames = int(TOTAL * FPS)
+    global S, TODAY
+    env_date = os.environ.get("VIDEO_DATE")
+    TODAY = datetime.date.fromisoformat(env_date) if env_date else datetime.date.today()
+    S = SEASONS[season_for(TODAY)]
+    _cache.clear()
+
+    stills = os.environ.get("STILLS")
+    if stills:
+        outdir = os.environ.get("STILLS_DIR", ".")
+        os.makedirs(outdir, exist_ok=True)
+        for sec in stills.split(","):
+            draw_frame(float(sec)).save(os.path.join(outdir, "t%s.png" % sec))
+        print("Stills saved for", season_for(TODAY))
+        return
+
     work = tempfile.mkdtemp()
     silent = os.path.join(work, "silent.mp4")
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", str(W) + "x" + str(H), "-r", str(FPS), "-i", "-",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", silent]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS),
+           "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", silent]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    for i in range(total_frames):
-        proc.stdin.write(draw_frame(i / FPS, hook).tobytes())
+    for i in range(int(TOTAL * FPS)):
+        proc.stdin.write(draw_frame(i / FPS).tobytes())
     proc.stdin.close()
     if proc.wait() != 0:
         raise SystemExit("ffmpeg failed")
 
     music = os.path.join(work, "music.wav")
-    make_music(music, TOTAL)
-    voices = []
-    try:
-        voices = make_voice(work)
-    except Exception as e:
-        print("Voiceover skipped:", e)
-    mux(silent, music, voices, out_path)
-    print("Video saved:", out_path, "| hook:", hook, "| seconds:", round(TOTAL, 1), "| voice lines:", len(voices))
+    make_music(music)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", music, "-map", "0:v", "-map", "1:a",
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-t", str(TOTAL), "-movflags", "+faststart", out_path], check=True)
+    print("Video saved:", out_path, "| season:", season_for(TODAY), "| music:", S["music"], "| seconds:", round(TOTAL, 1))
 
 
 if __name__ == "__main__":
