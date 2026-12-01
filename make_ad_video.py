@@ -1236,6 +1236,20 @@ def make_music(path):
 # ======================================================================
 # Main
 # ======================================================================
+def make_caption(path):
+    """The Facebook post text that goes with today's video."""
+    hook = S["hooks"][TODAY.toordinal() % len(S["hooks"])]
+    lines = [hook, "", S["greeting"] + " " + S["offer"] + ".", "",
+             "Book your laundry pickup on WhatsApp in 5 easy steps:",
+             "1. Tap the WhatsApp button", "2. Say hello and ask for a pickup", "3. Send your address and time",
+             "4. We come to your door", "5. Clean clothes come back to you", ""]
+    if NUMBER:
+        lines.append("Chat with us now: https://wa.me/" + NUMBER)
+    lines += ["Laundry | House | Office | Sofa & Carpet cleaning", "", "#Neatnaija #LaundryPickup #LaundryService #CleaningService #Nigeria"]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+
+
 def _render_bytes(i):
     return render(i / FPS, i).tobytes()
 
@@ -1278,6 +1292,7 @@ def main(out_path):
     make_music(music)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", silent, "-i", music, "-map", "0:v", "-map", "1:a",
                     "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-t", str(TOTAL), "-movflags", "+faststart", out_path], check=True)
+    make_caption(os.path.splitext(out_path)[0] + ".txt")
     print("Video saved:", out_path, "| season:", season_for(TODAY), "| music:", S["music"], "| seconds:", round(TOTAL, 1))
 
 

@@ -3,10 +3,14 @@ on:
   schedule:
     - cron: "30 6 * * *"   # 7:30 AM Nigeria time
   workflow_dispatch:
+    inputs:
+      post_to_facebook:
+        description: "Also post the video to the Facebook page? (true or false)"
+        default: "false"
 jobs:
   ad:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,5 +29,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: neatnaija-ad-video
-          path: ad.mp4
+          path: |
+            ad.mp4
+            ad.txt
           retention-days: 14
+      - name: Post to Facebook
+        if: github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true'
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: python post_ad_facebook.py ad.mp4 ad.txt
