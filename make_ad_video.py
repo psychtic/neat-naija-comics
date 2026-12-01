@@ -219,6 +219,20 @@ def fit_size(text, max_w, size, serif=False):
     return size
 
 
+def blit(img, spr, x, y):
+    """Paste a sprite with correct transparency onto an RGB or RGBA image (clips to the edges)."""
+    x, y = int(x), int(y)
+    sx0, sy0 = max(0, -x), max(0, -y)
+    sx1, sy1 = min(spr.width, img.width - x), min(spr.height, img.height - y)
+    if sx1 <= sx0 or sy1 <= sy0:
+        return
+    piece = spr if (sx0 == 0 and sy0 == 0 and sx1 == spr.width and sy1 == spr.height) else spr.crop((sx0, sy0, sx1, sy1))
+    if img.mode == "RGBA":
+        img.alpha_composite(piece, (x + sx0, y + sy0))
+    else:
+        img.paste(piece, (x + sx0, y + sy0), piece)
+
+
 def put(img, spr, cx, cy, alpha=1.0, scale=1.0):
     if alpha <= 0.01 or scale <= 0.01:
         return
@@ -226,16 +240,16 @@ def put(img, spr, cx, cy, alpha=1.0, scale=1.0):
     if abs(scale - 1.0) > 0.005:
         s = spr.resize((max(1, int(spr.width * scale)), max(1, int(spr.height * scale))), Image.BICUBIC)
     if alpha < 0.99:
-        a = s.getchannel("A").point([int(i * alpha) for i in range(256)])
+        al = s.getchannel("A").point([int(i * alpha) for i in range(256)])
         s = s.copy()
-        s.putalpha(a)
-    img.paste(s, (int(cx - s.width / 2), int(cy - s.height / 2)), s)
+        s.putalpha(al)
+    blit(img, s, cx - s.width / 2, cy - s.height / 2)
 
 
-def gradient(top, bot):
-    ys = np.linspace(0, 1, H)[:, None, None]
+def gradient(top, bot, w=W, h=H):
+    ys = np.linspace(0, 1, h)[:, None, None]
     arr = np.array(top)[None, None, :] * (1 - ys) + np.array(bot)[None, None, :] * ys
-    return Image.fromarray(np.broadcast_to(arr, (H, W, 3)).astype(np.uint8), "RGB")
+    return Image.fromarray(np.broadcast_to(arr, (h, w, 3)).astype(np.uint8), "RGB")
 
 
 # ======================================================================
@@ -301,12 +315,15 @@ def chip_sprite():
         av = avatar_sprite(46, S["hat"])
         f1, f2 = font(44), font(26)
         t1, t2 = "NEATNAIJA", "Laundry & Cleaning"
-        w = av.width + 24 + int(max(_tmp.textlength(t1, font=f1), _tmp.textlength(t2, font=f2))) + 12
+        w = av.width + 24 + int(max(_tmp.textlength(t1, font=f1) + 7 * len(t1), _tmp.textlength(t2, font=f2))) + 12
         im = Image.new("RGBA", (w, av.height), (0, 0, 0, 0))
         im.paste(av, (0, 0), av)
         d = ImageDraw.Draw(im)
         base = av.height - 46
-        d.text((av.width + 24, base - 26), t1, font=f1, fill=WHITE + (255,), anchor="lm")
+        tx = av.width + 24
+        for ch in t1:
+            d.text((tx, base - 26), ch, font=f1, fill=WHITE + (255,), anchor="lm")
+            tx += _tmp.textlength(ch, font=f1) + 7
         d.text((av.width + 24, base + 18), t2, font=f2, fill=GOLD + (255,), anchor="lm")
         return im
     return cached(("chip", S["hat"]), build)
@@ -425,45 +442,94 @@ def confetti_sprite(color, angle):
     return cached(("conf", tuple(color), angle), build)
 
 
+def bokeh_sprite(r, color, alpha):
+    def build():
+        im = Image.new("RGBA", (r * 2 + 12, r * 2 + 12), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse((6, 6, r * 2 + 6, r * 2 + 6), fill=tuple(color) + (alpha,),
+                                   outline=tuple(color) + (min(255, int(alpha * 1.7)),), width=max(2, r // 10))
+        return im.filter(ImageFilter.GaussianBlur(max(1.5, r * 0.06)))
+    return cached(("bokeh", r, tuple(color), alpha), build)
+
+
 def particles():
+    """Returns (far, near). Far ones sit behind the subject, near ones pass in front, out of focus."""
     def build():
         rnd = random.Random(11)
-        out = []
+        far, near = [], []
         decor = S["decor"]
         if decor == "christmas":
-            for i in range(80):
-                r = rnd.choice([3, 4, 6, 8])
-                out.append(dict(spr=soft_dot(r, rnd.choice([150, 200, 235])), x=rnd.uniform(0, W), y=rnd.uniform(0, H + 60),
-                                v=rnd.uniform(60, 150) * (0.6 + r / 10), amp=rnd.uniform(15, 45), ph=rnd.uniform(0, 6.28)))
+            for i in range(55):
+                r = rnd.choice([3, 4, 5, 6])
+                far.append(dict(spr=soft_dot(r, rnd.choice([150, 200, 235])), x=rnd.uniform(0, W), y=rnd.uniform(0, H + 60),
+                                v=rnd.uniform(50, 120), amp=rnd.uniform(15, 40), ph=rnd.uniform(0, 6.28)))
+            for i in range(9):
+                r = rnd.randint(13, 20)
+                near.append(dict(spr=soft_dot(r, 200), x=rnd.uniform(0, W), y=rnd.uniform(0, H + 100), v=rnd.uniform(230, 330),
+                                 amp=rnd.uniform(30, 70), ph=rnd.uniform(0, 6.28)))
         elif decor == "confetti":
             cols = [GOLD, WHITE, (255, 90, 120), (90, 200, 255), (120, 230, 150)]
-            for i in range(60):
-                out.append(dict(spr=confetti_sprite(cols[i % len(cols)], rnd.choice([0, 30, 60, 90, 120, 150])), x=rnd.uniform(0, W),
+            for i in range(45):
+                far.append(dict(spr=confetti_sprite(cols[i % len(cols)], rnd.choice([0, 30, 60, 90, 120, 150])), x=rnd.uniform(0, W),
                                 y=rnd.uniform(0, H + 60), v=rnd.uniform(90, 200), amp=rnd.uniform(20, 55), ph=rnd.uniform(0, 6.28)))
         elif decor == "hearts":
-            for i in range(26):
+            for i in range(20):
                 sz = rnd.choice([34, 46, 60])
-                out.append(dict(spr=heart_sprite(sz, rnd.choice([(255, 110, 150), (255, 170, 190), (230, 60, 100)])), x=rnd.uniform(0, W),
+                far.append(dict(spr=heart_sprite(sz, rnd.choice([(255, 110, 150), (255, 170, 190), (230, 60, 100)])), x=rnd.uniform(0, W),
                                 y=rnd.uniform(0, H + 80), v=-rnd.uniform(50, 110), amp=rnd.uniform(20, 50), ph=rnd.uniform(0, 6.28)))
-        return out
+        for i in range(5):  # big out-of-focus golden lights drifting in front of the lens
+            r = rnd.randint(26, 54)
+            near.append(dict(spr=bokeh_sprite(r, rnd.choice([GOLD, (255, 236, 190), (255, 160, 70)]), rnd.randint(26, 52)),
+                             x=rnd.uniform(0, W), y=rnd.uniform(0, H + 100), v=-rnd.uniform(18, 46), amp=rnd.uniform(40, 90), ph=rnd.uniform(0, 6.28)))
+        return far, near
     return cached(("parts", S["decor"]), build)
 
 
+BW, BH = int(W * 1.3), int(H * 1.3)
+
+
 def background():
+    """Night-city backdrop: dark gradient, soft skyline and defocused lights. Bigger than the frame so the camera can drift."""
     def build():
-        img = gradient(*S["bg"]).convert("RGBA")
-        rnd = random.Random(3)
-        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        d = ImageDraw.Draw(layer)
-        # soft glow behind the phone area
-        d.ellipse((60, 520, W - 60, 1700), fill=lerp(S["bg"][0], (255, 255, 255), 0.16) + (120,))
-        cols = [GOLD, WHITE, RED] if S["decor"] == "christmas" else [GOLD, WHITE, (120, 220, 160)]
-        for i in range(16):
-            r = rnd.randint(40, 120)
-            x, y = rnd.randint(-40, W + 40), rnd.randint(-40, H + 40)
-            d.ellipse((x - r, y - r, x + r, y + r), fill=rnd.choice(cols) + (rnd.randint(14, 34),))
-        layer = layer.filter(ImageFilter.GaussianBlur(40))
-        img.alpha_composite(layer)
+        top = lerp(S["bg"][0], (0, 0, 0), 0.45)
+        bot = lerp(S["bg"][1], (0, 0, 0), 0.55)
+        img = gradient(top, bot, BW, BH).convert("RGBA")
+        rnd = random.Random(21)
+        warm = [(255, 196, 94), (255, 150, 60), (255, 236, 190), (255, 214, 140)]
+        if S["decor"] == "christmas":
+            warm += [(214, 40, 57), (90, 225, 130), (80, 170, 255)]
+        glow = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse((BW // 2 - 460, BH // 2 - 520, BW // 2 + 460, BH // 2 + 640), fill=lerp(top, WHITE, 0.18) + (110,))
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(120)))
+        # skyline silhouette
+        sky = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(sky)
+        x = -20
+        while x < BW:
+            w = rnd.randint(70, 170)
+            h = rnd.randint(260, 760)
+            d.rectangle((x, BH - 300 - h, x + w, BH), fill=(3, 7, 6, 255))
+            for wy in range(BH - 300 - h + 24, BH - 330, 38):
+                for wx in range(x + 12, x + w - 14, 26):
+                    if rnd.random() < 0.28:
+                        d.rectangle((wx, wy, wx + 9, wy + 14), fill=(255, 200, 100, rnd.randint(70, 200)))
+            x += w + rnd.randint(0, 14)
+        img.alpha_composite(sky.filter(ImageFilter.GaussianBlur(2.2)))
+        # defocused city lights (bokeh) and soft sky bokeh
+        city = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(city)
+        for i in range(80):
+            r = rnd.randint(14, 58)
+            cx, cy = rnd.randint(0, BW), rnd.randint(BH - 1050, BH - 130)
+            col = rnd.choice(warm)
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col + (rnd.randint(30, 90),), outline=col + (rnd.randint(70, 150),), width=2)
+        img.alpha_composite(city.filter(ImageFilter.GaussianBlur(5)))
+        up = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))
+        d = ImageDraw.Draw(up)
+        for i in range(22):
+            r = rnd.randint(45, 120)
+            cx, cy = rnd.randint(0, BW), rnd.randint(0, BH - 900)
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=rnd.choice(warm) + (rnd.randint(14, 34),))
+        img.alpha_composite(up.filter(ImageFilter.GaussianBlur(16)))
         return img.convert("RGB")
     return cached(("bg", S["decor"], S["bg"]), build)
 
@@ -483,6 +549,7 @@ def phone_sprite():
         def fn(d, k):
             o = PM * k
             d.rounded_rectangle((o, o, o + PW * k, o + PH * k), radius=92 * k, fill=(16, 18, 20, 255))
+            d.rounded_rectangle((o, o, o + PW * k, o + PH * k), radius=92 * k, outline=GOLD + (150,), width=int(3 * k))
             d.rounded_rectangle((o + 14 * k, o + 14 * k, o + (PW - 14) * k, o + (PH - 14) * k), radius=80 * k, fill=(236, 229, 221, 255))
             d.rounded_rectangle((o + 14 * k, o + 14 * k, o + (PW - 14) * k, o + 190 * k), radius=80 * k, fill=BRAND + (255,))
             d.rectangle((o + 14 * k, o + 110 * k, o + (PW - 14) * k, o + 190 * k), fill=BRAND + (255,))
@@ -636,29 +703,8 @@ def fbcard_sprite():
 
 
 # ======================================================================
-# Scene drawing
+# Scene drawing: everything below paints on a transparent 'subject' layer
 # ======================================================================
-def draw_decor_front(img, t):
-    if S["decor"] == "christmas":
-        wire = lights_wire()
-        img.paste(wire, (0, 0), wire)
-        cols = [RED, GOLD, (80, 170, 255), (90, 225, 130)]
-        for i in range(15):
-            x = 30 + i * 72
-            y = 22 + 34 * math.sin(math.pi * ((x % 216) / 216))
-            lvl = int(2.999 * (0.5 + 0.5 * math.sin(t * 2.6 + i * 1.9)))
-            b = bulb_sprite(cols[i % 4], lvl)
-            img.paste(b, (int(x - 45), int(y - 6)), b)
-
-
-def draw_particles(img, t):
-    for p in particles():
-        x = p["x"] + p["amp"] * math.sin(p["ph"] + t * 0.9)
-        y = (p["y"] + p["v"] * t) % (H + 80) - 40
-        s = p["spr"]
-        img.paste(s, (int(x - s.width / 2), int(y - s.height / 2)), s)
-
-
 def scene_chip(img, ps, alpha=1.0, y=190):
     put(img, chip_sprite(), W // 2, y, alpha=alpha)
 
@@ -666,27 +712,24 @@ def scene_chip(img, ps, alpha=1.0, y=190):
 def scene_intro(img, ps, t):
     scene_chip(img, ps, ease(ps / 0.4))
     g = S["greeting"]
-    size = fit_size(g, 960, 112, serif=True)
+    size = fit_size(g, 860, 112, serif=True)
     a = ease((ps - 0.15) / 0.5)
     put(img, text_sprite(g, size, GOLD, serif=True), W // 2, 335 + (1 - a) * 30, alpha=a)
     a = ease((ps - 0.5) / 0.5)
     hook = S["hooks"][TODAY.toordinal() % len(S["hooks"])]
     put(img, text_sprite(hook, 54, WHITE, max_w=900), W // 2, 470 + (1 - a) * 24, alpha=a)
-    # hero
     sc = back((ps - 0.2) / 0.8)
     if S["decor"] == "christmas":
-        tr = tree_sprite()
-        put(img, tr, W // 2, 940, scale=0.86 * sc)
+        put(img, tree_sprite(), W // 2, 940, scale=0.86 * sc)
         if sc > 0.95:
             for i, (bx, by, col) in enumerate(TREE_BAUBLES):
                 if math.sin(t * 3 + i * 1.3) > 0.55:
                     x = W // 2 + (bx - 260) * 0.86
                     y = 940 + (by - 360) * 0.86
-                    s = soft_dot(10, 190)
-                    img.paste(s, (int(x - s.width / 2), int(y - s.height / 2)), s)
+                    sp = soft_dot(10, 190)
+                    blit(img, sp, x - sp.width / 2, y - sp.height / 2)
     else:
-        glow = soft_dot(90, 90)
-        put(img, glow, W // 2, 930, scale=2.2 * sc)
+        put(img, soft_dot(90, 90), W // 2, 930, scale=2.2 * sc)
         logo = ss_sprite(340, 340, lambda d, k: wa_logo(d, 170, 170, 150, k))
         put(img, logo, W // 2, 930, scale=sc * (1 + 0.03 * math.sin(t * 4)))
     a = ease((ps - 1.0) / 0.5)
@@ -707,7 +750,6 @@ def scene_outro(img, ps, t):
     put(img, text_sprite(l2, s2, WHITE, serif=True), W // 2, 520 + (1 - a) * 28, alpha=a)
     a = ease((ps - 0.4) / 0.5)
     put(img, text_sprite(S["offer"], 44, WHITE, max_w=1000), W // 2, 690 + (1 - a) * 20, alpha=a)
-    # decoration
     if S["decor"] == "christmas":
         put(img, tree_sprite(), W // 2, 1010, scale=0.50 * back((ps - 0.2) / 0.6))
         put(img, gift_sprite(RED), 230, 1060, scale=1.0 * back((ps - 0.3) / 0.6))
@@ -734,12 +776,19 @@ def input_text(step, p):
     return full[:n]
 
 
+def _with_text(base, title, num, f):
+    im = base.copy()
+    d = ImageDraw.Draw(im)
+    d.text((56, 57), num, font=font(54), fill=WHITE, anchor="mm")
+    d.text((124, 56), title, font=f, fill=INK, anchor="lm")
+    return im
+
+
 def scene_step(img, step, ps, t):
     p = min(1.0, ps / STEP_S)
     scene_chip(img, ps, 1.0, y=170)
     a = ease(ps / 0.4)
     put(img, text_sprite(S["greeting"], 50, GOLD, serif=True), W // 2, 275, alpha=a)
-    # step title pill
     title = STEPS[step]
     f = font(48)
     tw = int(_tmp.textlength(title, font=f))
@@ -767,15 +816,14 @@ def scene_step(img, step, ps, t):
                 al = int(200 * (1 - min(1, qq)))
                 lay = Image.new("RGBA", (int(r * 2 + 10), int(r * 2 + 10)), (0, 0, 0, 0))
                 ImageDraw.Draw(lay).ellipse((5, 5, r * 2 + 5, r * 2 + 5), outline=(255, 255, 255, al), width=8)
-                img.paste(lay, (int(rx - r - 5), int(ry - r - 5)), lay)
+                blit(img, lay, rx - r - 5, ry - r - 5)
             dot = soft_dot(14, 230)
-            img.paste(dot, (int(rx - dot.width / 2 + 40), int(ry - dot.height / 2 + 40)), dot)
+            blit(img, dot, rx - dot.width / 2 + 40, ry - dot.height / 2 + 40)
         put(img, text_sprite("Or tap the link in the caption", 40, WHITE), W // 2, 1420, alpha=ease((ps - 0.6) / 0.5))
         return
 
     put(img, phone_sprite(), PX + PW // 2, PY + PH // 2)
 
-    # ----- chat content -----
     def vis(appear_step, appear_p):
         if step > appear_step:
             return 1.0
@@ -815,29 +863,28 @@ def scene_step(img, step, ps, t):
     layer = Image.new("RGBA", (CHAT_W, CHAT_H), (0, 0, 0, 0))
     y = 6 - scroll
     for it in items:
-        s = it["spr"]
-        x = CHAT_W - s.width if it["mine"] else 0
+        s_ = it["spr"]
+        x = CHAT_W - s_.width if it["mine"] else 0
         if it.get("route"):
-            x = (CHAT_W - s.width) // 2
+            x = (CHAT_W - s_.width) // 2
         rise = (1 - ease(it["a"])) * 26
-        sp = s
+        sp = s_
         if it.get("pop"):
             sc = 1 + 0.06 * math.sin(min(1, it["pop"]) * math.pi)
-            sp = s.resize((int(s.width * sc), int(s.height * sc)), Image.BICUBIC)
+            sp = s_.resize((int(s_.width * sc), int(s_.height * sc)), Image.BICUBIC)
         if it["a"] < 0.99:
             al = sp.getchannel("A").point([int(i * it["a"]) for i in range(256)])
             sp = sp.copy()
             sp.putalpha(al)
-        layer.paste(sp, (int(x - (sp.width - s.width) / 2), int(y + rise - (sp.height - s.height) / 2)), sp)
+        layer.paste(sp, (int(x - (sp.width - s_.width) / 2), int(y + rise - (sp.height - s_.height) / 2)), sp)
         if it.get("route") and it["a"] > 0.5:
             q = 1.0 if step == 4 else min(1.0, max(0.0, (p - 0.58) / 0.40))
             rx = 70 + q * (624 - 70 - 40)
             r = rider_sprite()
             layer.paste(r, (int(x + rx - 26), int(y + 150 - 26 + rise - 4)), r)
-        y += s.height + gap
-    img.paste(layer, (CHAT_X, CHAT_Y), layer)
+        y += s_.height + gap
+    blit(img, layer, CHAT_X, CHAT_Y)
 
-    # typed text (or placeholder) in the input bar
     txt = input_text(step, p)
     d = ImageDraw.Draw(img)
     if txt:
@@ -846,27 +893,17 @@ def scene_step(img, step, ps, t):
     else:
         d.text((PX + 100, PY + PH - 128 + 42), "Message", font=font(30), fill=(165, 170, 172), anchor="lm")
 
-    # progress
     seg = 120
     x0 = (W - (seg * 5 + 14 * 4)) // 2
-    d = ImageDraw.Draw(img)
     for i in range(5):
         x = x0 + i * (seg + 14)
-        d.rounded_rectangle((x, 1790, x + seg, 1802), radius=6, fill=(255, 255, 255, 60) if False else lerp(S["bg"][1], WHITE, 0.25))
+        d.rounded_rectangle((x, 1790, x + seg, 1802), radius=6, fill=lerp(S["bg"][1], WHITE, 0.25))
         fill = 1.0 if i < step else (p if i == step else 0)
         if fill > 0:
             d.rounded_rectangle((x, 1790, x + int(seg * fill), 1802), radius=6, fill=GOLD)
     if S["decor"] == "christmas":
         put(img, gift_sprite(RED, 150), 110, 1790)
         put(img, gift_sprite((40, 120, 220), 150), W - 110, 1796)
-
-
-def _with_text(base, title, num, f):
-    im = base.copy()
-    d = ImageDraw.Draw(im)
-    d.text((56, 57), num, font=font(54), fill=WHITE, anchor="mm")
-    d.text((124, 56), title, font=f, fill=INK, anchor="lm")
-    return im
 
 
 def scene_index(t):
@@ -879,30 +916,187 @@ def scene_index(t):
     return 1 + len(STEPS), st - STEP_S * len(STEPS)
 
 
-def scene_frame(t, scene, ps):
-    img = background().copy()
-    draw_particles(img, t)
+def scene_len(scene):
+    return INTRO_S if scene == 0 else (STEP_S if scene <= len(STEPS) else OUTRO_S)
+
+
+def subject_layer(t, scene, ps):
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if scene == 0:
         scene_intro(img, ps, t)
     elif scene <= len(STEPS):
         scene_step(img, scene - 1, ps, t)
     else:
         scene_outro(img, ps, t)
-    draw_decor_front(img, t)
     return img
 
 
-def draw_frame(t):
+# ======================================================================
+# Virtual camera: dolly, orbit, handheld sway, rack focus, whip-pan, depth of field
+# ======================================================================
+CAM_F = 2200.0
+PAN_T = 0.24
+
+
+def sm(x):
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def cam_params(t, scene, ps):
+    dur = scene_len(scene)
+    p = min(1.0, ps / dur)
+    sway_x = 5 * math.sin(0.8 * t) + 3 * math.sin(2.1 * t + 1)
+    sway_y = 6 * math.sin(0.6 * t + 2) + 3 * math.sin(1.7 * t)
+    roll = 0.25 * math.sin(0.5 * t + 0.7)
+    if scene == 0:       # opening: slow pull-back reveal
+        scale, yaw, pitch = 1.06 - 0.04 * sm(p), -4 * (1 - sm(p)), 0.0
+    elif scene <= len(STEPS):  # steps: push-in while orbiting around the subject, which stays centred and sharp
+        k = scene - 1
+        dirn = 1 if k % 2 == 0 else -1
+        scale = 1.0 + 0.07 * sm(p)
+        yaw = dirn * (-6 + 12 * sm(p))
+        pitch = 2.5 * math.sin(math.pi * p)
+    else:                # outro: gentle pull-back
+        scale, yaw, pitch = 1.08 - 0.08 * sm(p), 4 * (1 - sm(p)), 0.0
+    return dict(scale=scale, yaw=yaw, pitch=pitch, roll=roll, dx=sway_x, dy=sway_y)
+
+
+def pan_dx(ps, dur, scene):
+    """Whip-pan: content leaves to the left fast, the next scene arrives from the right and settles."""
+    if scene > 0 and ps < PAN_T:
+        q = max(0.0, ps / PAN_T)
+        return W * 1.15 * (1 - q) ** 2.4
+    if ps > dur - PAN_T:
+        q = min(1.0, (ps - (dur - PAN_T)) / PAN_T)
+        return -W * 1.15 * q ** 2.4
+    return 0.0
+
+
+def _coeffs(dst, src):
+    A, B = [], []
+    for (x, y), (u, v) in zip(dst, src):
+        A.append([x, y, 1, 0, 0, 0, -u * x, -u * y]); B.append(u)
+        A.append([0, 0, 0, x, y, 1, -v * x, -v * y]); B.append(v)
+    return np.linalg.solve(np.array(A, float), np.array(B, float))
+
+
+def cam_warp(layer_p, c, extra_dx, k=1.0):
+    """layer_p is premultiplied (mode RGBa). Applies scale, yaw/pitch perspective, roll and shift."""
+    cx, cy = W / 2, H / 2
+    ya, pa, ra = math.radians(c["yaw"]), math.radians(c["pitch"]), math.radians(c["roll"])
+    dst = []
+    for x, y in [(-cx, -cy), (cx, -cy), (cx, cy), (-cx, cy)]:
+        x1 = x * math.cos(ya)
+        z1 = -x * math.sin(ya)
+        y1 = y * math.cos(pa) - z1 * math.sin(pa)
+        z2 = y * math.sin(pa) + z1 * math.cos(pa)
+        pr = CAM_F / (CAM_F + z2)
+        X, Y = x1 * pr * c["scale"], y1 * pr * c["scale"]
+        dst.append(((cx + X * math.cos(ra) - Y * math.sin(ra) + c["dx"] + extra_dx) * k, (cy + X * math.sin(ra) + Y * math.cos(ra) + c["dy"]) * k))
+    ow, oh = int(W * k), int(H * k)
+    co = _coeffs(dst, [(0, 0), (ow, 0), (ow, oh), (0, oh)])
+    return layer_p.transform((ow, oh), Image.PERSPECTIVE, tuple(co), Image.BICUBIC if k == 1.0 else Image.BILINEAR)
+
+
+def subject_with_camera(layer, c, pans):
+    lp = layer.convert("RGBa")
+    if len(pans) == 1:
+        return cam_warp(lp, c, pans[0]).convert("RGBA")
+    half = lp.resize((W // 2, H // 2), Image.BILINEAR)
+    acc = None
+    for dx in pans:   # motion blur: average several positions inside the shutter time (half size: it is blurred anyway)
+        a_ = np.asarray(cam_warp(half, c, dx, 0.5), dtype=np.float32)
+        acc = a_ if acc is None else acc + a_
+    acc /= len(pans)
+    return Image.fromarray(acc.astype(np.uint8), "RGBa").resize((W, H), Image.BILINEAR).convert("RGBA")
+
+
+def bg_frame(c, shift):
+    z = 1.0 + (c["scale"] - 1.0) * 0.5
+    cw, ch = W / z, H / z
+    mx, my = (BW - cw) / 2 - 2, (BH - ch) / 2 - 2          # how far the window may slide without leaving the backdrop
+    ox = max(-mx, min(mx, -shift * 0.35 - c["yaw"] * 6))
+    oy = max(-my, min(my, -c["dy"] * 0.3 + c["pitch"] * 10))
+    cx, cy = BW / 2 + ox, BH / 2 + oy
+    return background().resize((W, H), Image.BILINEAR, box=(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
+
+
+def draw_particles(img, plist, t, shift, factor):
+    for p in plist:
+        x = (p["x"] + p["amp"] * math.sin(p["ph"] + t * 0.9) - shift * factor) % (W + 160) - 80
+        y = (p["y"] + p["v"] * t) % (H + 120) - 60
+        s_ = p["spr"]
+        blit(img, s_, x - s_.width / 2, y - s_.height / 2)
+
+
+def lights_wire_wide():
+    def build():
+        def fn(d, k):
+            pts = [((x + 200) * k, (22 + 34 * math.sin(math.pi * ((x % 216) / 216))) * k) for x in range(-200, W + 200, 6)]
+            d.line(pts, fill=(14, 30, 24, 255), width=int(5 * k), joint="curve")
+        return ss_sprite(W + 400, 110, fn, ss=2)
+    return cached(("wire2",), build)
+
+
+def draw_lights(img, t, shift):
+    if S["decor"] != "christmas":
+        return
+    sh = max(-190, min(190, shift * 1.3))
+    blit(img, lights_wire_wide(), -200 - sh, 0)
+    cols = [RED, GOLD, (80, 170, 255), (90, 225, 130)]
+    for i in range(-3, 19):
+        x = 30 + i * 72
+        y = 22 + 34 * math.sin(math.pi * ((x % 216) / 216))
+        lvl = int(2.999 * (0.5 + 0.5 * math.sin(t * 2.6 + i * 1.9)))
+        blit(img, bulb_sprite(cols[i % 4], lvl), x - 45 - sh, y - 6)
+
+
+_post = {}
+
+
+def post(img, t, idx):
+    """Cinematic finish: vignette, travelling light sweep and fine film grain."""
+    if not _post:
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        r = np.sqrt(((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2) / 1.414
+        _post["vig"] = np.clip(1 - 0.55 * r ** 2.2, 0, 1)[..., None].astype(np.float32)
+        _post["cmap"] = (xx / W * 0.55 + yy / H * 0.45).astype(np.float32)
+        rng = np.random.default_rng(5)
+        _post["noise"] = [rng.normal(0, 1.7, (H, W)).astype(np.float32) for _ in range(4)]
+    arr = np.asarray(img, dtype=np.float32) * _post["vig"]
+    pos = ((t * 0.14) % 1.7) - 0.35
+    band = np.exp(-((_post["cmap"] - pos) / 0.07) ** 2) * 0.55
+    arr += band[..., None] * np.array([44, 31, 10], np.float32)
+    n = _post["noise"][idx % 4]
+    arr += np.roll(n, (idx * 37) % H, axis=0)[..., None]
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
+
+
+def render(t, idx):
     scene, ps = scene_index(t)
-    img = scene_frame(t, scene, ps)
-    if scene > 0 and ps < 0.30:
-        prev_len = INTRO_S if scene == 1 else STEP_S
-        prev = scene_frame(t, scene - 1, prev_len + ps)
-        img = Image.blend(prev, img, ease(ps / 0.30))
-    if t > TOTAL - 0.5:
-        first = scene_frame(t, 0, 0.0)
-        img = Image.blend(img, first, ease((t - (TOTAL - 0.5)) / 0.5))
-    return img
+    dur = scene_len(scene)
+    layer = subject_layer(t, scene, ps)
+    if scene == 0 and ps < 1.0:   # rack focus: opens soft, pulls sharp
+        layer = layer.filter(ImageFilter.GaussianBlur(14 * (1 - sm(ps / 1.0))))
+    c = cam_params(t, scene, ps)
+    main_pan = pan_dx(ps, dur, scene)
+    if abs(main_pan) > 3:
+        shutter = 0.5 / FPS
+        smear = abs(pan_dx(ps + shutter / 2, dur, scene) - pan_dx(ps - shutter / 2, dur, scene))
+        n = int(max(4, min(20, smear / 10)))
+        pans = [pan_dx(ps + (k / (n - 1) - 0.5) * shutter, dur, scene) for k in range(n)]
+    else:
+        pans = [main_pan]
+    sub = subject_with_camera(layer, c, pans)
+    shift = c["dx"] + sum(pans) / len(pans)
+    far, near = particles()
+    img = bg_frame(c, shift)
+    draw_particles(img, far, t, shift, 0.4)
+    img.paste(sub, (0, 0), sub)
+    draw_particles(img, near, t, shift, 1.8)
+    draw_lights(img, t, shift)
+    return post(img, t, idx)
 
 
 # ======================================================================
@@ -1042,6 +1236,10 @@ def make_music(path):
 # ======================================================================
 # Main
 # ======================================================================
+def _render_bytes(i):
+    return render(i / FPS, i).tobytes()
+
+
 def main(out_path):
     global S, TODAY
     env_date = os.environ.get("VIDEO_DATE")
@@ -1055,17 +1253,23 @@ def main(out_path):
         outdir = os.environ.get("STILLS_DIR", ".")
         os.makedirs(outdir, exist_ok=True)
         for sec in stills.split(","):
-            draw_frame(float(sec)).save(os.path.join(outdir, "t%s.png" % sec))
+            render(float(sec), int(float(sec) * FPS)).save(os.path.join(outdir, "t%s.png" % sec))
         print("Stills saved for", season_for(TODAY))
         return
 
     work = tempfile.mkdtemp()
     silent = os.path.join(work, "silent.mp4")
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS),
-           "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", silent]
+           "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", "6M", "-bufsize", "12M",
+           "-pix_fmt", "yuv420p", silent]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    for i in range(int(TOTAL * FPS)):
-        proc.stdin.write(draw_frame(i / FPS).tobytes())
+    import multiprocessing
+    workers = max(1, os.cpu_count() or 1)
+    background()  # build the shared backdrop once before the workers copy it
+    ctx = multiprocessing.get_context("fork")
+    with ctx.Pool(workers) as pool:
+        for frame_bytes in pool.imap(_render_bytes, range(int(TOTAL * FPS)), chunksize=6):
+            proc.stdin.write(frame_bytes)
     proc.stdin.close()
     if proc.wait() != 0:
         raise SystemExit("ffmpeg failed")
