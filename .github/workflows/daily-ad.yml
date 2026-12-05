@@ -25,6 +25,11 @@ jobs:
         env:
           WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
         run: python make_ad_video.py ad.mp4
+      - name: Make the Story version (Instagram and Facebook Stories)
+        env:
+          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
+          AD_FORMAT: story
+        run: python make_ad_video.py ad_story.mp4
       - name: Keep the video for 14 days
         uses: actions/upload-artifact@v4
         with:
@@ -32,6 +37,7 @@ jobs:
           path: |
             ad.mp4
             ad.txt
+            ad_story.mp4
           retention-days: 14
       - name: Post to Facebook
         if: github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true'

@@ -122,7 +122,8 @@ def season_for(d):
 # ======================================================================
 STEPS = ["Tap the WhatsApp button", "Say hello, ask for a pickup", "Send your address and time",
          "We come to your door", "Clean clothes come back"]
-INTRO_S, STEP_S, OUTRO_S = 4.0, 4.0, 4.5
+STORY = os.environ.get("AD_FORMAT", "").lower() == "story"   # Instagram / Facebook Story version (about 15 s)
+INTRO_S, STEP_S, OUTRO_S = (2.6, 1.9, 2.8) if STORY else (4.0, 4.0, 4.5)
 TOTAL = INTRO_S + STEP_S * len(STEPS) + OUTRO_S
 
 S = SEASONS["everyday"]  # replaced in main()
@@ -758,7 +759,7 @@ def scene_outro(img, ps, t):
     pulse = 1 + 0.04 * math.sin(t * 6)
     put(img, button_sprite("Chat on WhatsApp", SHOW_NUMBER, 900, 220), W // 2, 1370, alpha=a, scale=pulse)
     if LINK:
-        put(img, text_sprite(LINK, 46, GOLD), W // 2, 1545, alpha=a)
+        put(img, text_sprite("Save this number and message us" if STORY else LINK, 46, GOLD), W // 2, 1545, alpha=a)
     put(img, text_sprite(SERVICES, 34, (215, 235, 222)), W // 2, 1650, alpha=a)
     put(img, text_sprite("Pickup  -  Wash  -  Delivery", 42, WHITE), W // 2, 1740, alpha=a)
 
@@ -928,6 +929,12 @@ def subject_layer(t, scene, ps):
         scene_step(img, scene - 1, ps, t)
     else:
         scene_outro(img, ps, t)
+    if STORY:   # shrink the whole design into the area between y=270 and y=1540
+        k = 0.71
+        small = img.resize((int(W * k), int(H * k)), Image.LANCZOS)
+        out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        out.alpha_composite(small, (int(W / 2 - small.width / 2), int(910 - 960 * k)))
+        return out
     return img
 
 
