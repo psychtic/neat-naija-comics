@@ -1,16 +1,19 @@
 name: Daily WhatsApp ad video
 on:
   schedule:
-    - cron: "30 6 * * *"   # 7:30 AM Nigeria time
+    - cron: "0 6 * * *"   # makes the ad at 7:00 AM Nigeria time; posts about 30 minutes later unless you veto it
   workflow_dispatch:
     inputs:
       post_to_facebook:
         description: "Also post the video to the Facebook page? (true or false)"
         default: "false"
+      veto_minutes:
+        description: "Minutes to wait for a Telegram veto before posting (30 normally, 1 for a quick test)"
+        default: "30"
 jobs:
   ad:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,8 +42,16 @@ jobs:
             ad.txt
             ad_story.mp4
           retention-days: 14
-      - name: Post to Facebook
+      - name: Send to Telegram and wait for a veto
+        id: veto
         if: github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VETO_MINUTES: ${{ github.event.inputs.veto_minutes || '30' }}
+        run: python veto_telegram.py ad.mp4 ad.txt "$VETO_MINUTES"
+      - name: Post to Facebook
+        if: steps.veto.outputs.approved == 'true'
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
