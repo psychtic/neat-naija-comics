@@ -1,1 +1,28 @@
-[]
+[
+ {
+  "date": "2026-12-06",
+  "code": "D1206",
+  "genes": {
+   "hook": "price",
+   "body": "D",
+   "palette": "neon",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "SHIRT",
+   "₦800.",
+   "YES,",
+   "REALLY."
+  ],
+  "variant_key": "price:0:SHIRT|₦800.|YES,|REALLY.",
+  "reason": "hook=price (no data yet), body=D (no data yet), palette=neon (no data yet), cta=book (testing), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1180528694502279",
+   "ig_story_id": "18115917911247102"
+  },
+  "orders": 0,
+  "learned": false
+ }
+]
