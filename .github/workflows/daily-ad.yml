@@ -7,6 +7,9 @@ on:
       post_to_facebook:
         description: "Also post the ad (Facebook video, Facebook Story, Instagram Story)? (true or false)"
         default: "false"
+      stories_only:
+        description: "Post ONLY the Facebook Story and Instagram Story now, with no waiting and no Facebook video? (true or false)"
+        default: "false"
       veto_minutes:
         description: "Minutes to wait for a Telegram veto before posting (30 normally, 1 for a quick test)"
         default: "30"
@@ -59,7 +62,7 @@ jobs:
           retention-days: 14
       - name: Send to Telegram and wait for a veto
         id: veto
-        if: github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true'
+        if: (github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true') && github.event.inputs.stories_only != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -72,7 +75,7 @@ jobs:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: python post_ad_facebook.py ad.mp4 ad.txt
       - name: Post the Story (Facebook and Instagram)
-        if: steps.veto.outputs.approved == 'true'
+        if: steps.veto.outputs.approved == 'true' || github.event.inputs.stories_only == 'true'
         continue-on-error: true
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
@@ -80,7 +83,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python hardrops/post_stories.py ad_story.mp4
       - name: Log the ad so the robot can learn from it later
-        if: steps.veto.outputs.approved == 'true'
+        if: steps.veto.outputs.approved == 'true' || github.event.inputs.stories_only == 'true'
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
