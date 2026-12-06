@@ -1,36 +1,59 @@
 name: Daily WhatsApp ad video
 on:
   schedule:
-    - cron: "0 6 * * *"   # makes the ad at 7:00 AM Nigeria time; posts about 30 minutes later unless you veto it
+    # GitHub's timer is often late, so there are three start times. The first one that runs makes the ad
+    # (6:30 AM Nigeria time + 30 minutes of veto time = posted about 7:00 AM). The others see it already ran and stop.
+    - cron: "30 5 * * *"
+    - cron: "0 6 * * *"
+    - cron: "30 6 * * *"
   workflow_dispatch:
     inputs:
       post_to_facebook:
-        description: "Also post the ad (Facebook video, Facebook Story, Instagram Story)? (true or false)"
+        description: "Post everything, after the Telegram veto wait? (true or false)"
         default: "false"
-      stories_only:
-        description: "Post ONLY the Facebook Story and Instagram Story now, with no waiting and no Facebook video? (true or false)"
-        default: "false"
+      post_now_parts:
+        description: "Post right now, no waiting, only these parts (any of: feed, fb_story, ig_story, ig_reel, separated by commas). Leave empty for a normal run."
+        default: ""
       veto_minutes:
         description: "Minutes to wait for a Telegram veto before posting (30 normally, 1 for a quick test)"
         default: "30"
 permissions:
   contents: write   # lets the robot save what it learned (hardrops/state) and host the Instagram video
+concurrency:
+  group: daily-ad
+  cancel-in-progress: false
 jobs:
   ad:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      PARTS: ${{ github.event.inputs.post_now_parts || 'feed,fb_story,ig_story,ig_reel' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Already made today's ad?
+        id: guard
+        run: |
+          TODAY=$(TZ=Africa/Lagos date +%F)
+          echo "today=$TODAY" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "schedule" ] && grep -q "\"$TODAY\"" hardrops/state/last_run.json 2>/dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Today's ad was already made by an earlier start, nothing to do."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v5
+        if: steps.guard.outputs.skip != 'true'
         with:
           python-version: "3.12"
       - name: Install tools
+        if: steps.guard.outputs.skip != 'true'
         run: |
           pip install pillow numpy scipy playwright
           python -m playwright install --with-deps chromium
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - name: Learn from past ads (results, orders you told the Telegram bot)
+        if: steps.guard.outputs.skip != 'true'
         continue-on-error: true
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
@@ -39,6 +62,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python hardrops/learn.py learn
       - name: Make today's ad (new hard-drops style; old design is the safety net)
+        if: steps.guard.outputs.skip != 'true'
         env:
           WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
         run: |
@@ -50,7 +74,11 @@ jobs:
             python make_ad_video.py ad.mp4
             AD_FORMAT=story python make_ad_video.py ad_story.mp4
           fi
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "{\"date\": \"${{ steps.guard.outputs.today }}\"}" > hardrops/state/last_run.json
+          fi
       - name: Keep the video for 14 days
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: neatnaija-ad-video
@@ -62,41 +90,47 @@ jobs:
           retention-days: 14
       - name: Send to Telegram and wait for a veto
         id: veto
-        if: (github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true') && github.event.inputs.stories_only != 'true'
+        if: steps.guard.outputs.skip != 'true' && (github.event_name == 'schedule' || github.event.inputs.post_to_facebook == 'true') && github.event.inputs.post_now_parts == ''
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VETO_MINUTES: ${{ github.event.inputs.veto_minutes || '30' }}
         run: python veto_telegram.py ad.mp4 ad.txt "$VETO_MINUTES"
-      - name: Post to Facebook
-        if: steps.veto.outputs.approved == 'true'
+      - name: Post the video to Facebook
+        if: steps.guard.outputs.skip != 'true' && (steps.veto.outputs.approved == 'true' || github.event.inputs.post_now_parts != '')
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-        run: python post_ad_facebook.py ad.mp4 ad.txt
-      - name: Post the Story (Facebook and Instagram)
-        if: steps.veto.outputs.approved == 'true' || github.event.inputs.stories_only == 'true'
+        run: |
+          case ",$PARTS," in
+            *,feed,*) python post_ad_facebook.py ad.mp4 ad.txt ;;
+            *) echo "Not posting the Facebook video this time" ;;
+          esac
+      - name: Post the Facebook Story, Instagram Story and Instagram Reel
+        if: steps.guard.outputs.skip != 'true' && (steps.veto.outputs.approved == 'true' || github.event.inputs.post_now_parts != '')
         continue-on-error: true
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
         run: python hardrops/post_stories.py ad_story.mp4
       - name: Log the ad so the robot can learn from it later
-        if: steps.veto.outputs.approved == 'true' || github.event.inputs.stories_only == 'true'
+        if: steps.guard.outputs.skip != 'true' && (steps.veto.outputs.approved == 'true' || github.event.inputs.post_now_parts != '')
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python hardrops/learn.py record
       - name: Sunday report
+        if: steps.guard.outputs.skip != 'true'
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python hardrops/learn.py report
       - name: Save what the robot learned
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         continue-on-error: true
         run: |
           git config user.name "neatnaija-robot"

@@ -1,4 +1,5 @@
-"""Posts today's ad as a Story on the Facebook Page and on Instagram.
+"""Posts today's ad as a Facebook Story, an Instagram Story and an Instagram Reel (the Instagram "clip").
+Choose what to post with the PARTS environment variable (default: fb_story,ig_story,ig_reel).
 
   python hardrops/post_stories.py ad_story.mp4
 
@@ -98,14 +99,32 @@ def public_url_from_release(video, code):
     return asset["browser_download_url"]
 
 
-def ig_story(page_id, token, video, code):
+def ig_caption(code):
+    """Instagram captions cannot hold clickable links, so show the number and the ad code instead."""
+    try:
+        text = open("ad.txt", encoding="utf-8").read()
+    except OSError:
+        text = "Laundry pickup and delivery, straight to your door."
+    number = os.environ.get("WHATSAPP_NUMBER", "").strip() or "2349074412554"
+    out = []
+    for line in text.splitlines():
+        if line.startswith("Chat with us now:"):
+            line = "WhatsApp us: +%s (mention ad code %s)" % (number, code)
+        out.append(line)
+    return "\n".join(out)[:2000]
+
+
+def ig_publish(page_id, token, video, code, kind):
     ig = graph_get(page_id, token, "instagram_business_account").get("instagram_business_account", {}).get("id")
     if not ig:
         raise RuntimeError("no Instagram Business account is connected to the Page")
+    extra = {"media_type": kind}
+    if kind == "REELS":
+        extra.update({"caption": ig_caption(code), "share_to_feed": "true"})
     container = None
     try:   # first choice: send the file straight to Instagram
         size = os.path.getsize(video)
-        c = call("%s/%s/media" % (GRAPH, ig), form={"media_type": "STORIES", "upload_type": "resumable", "access_token": token})
+        c = call("%s/%s/media" % (GRAPH, ig), form=dict(extra, upload_type="resumable", access_token=token))
         with open(video, "rb") as fh:
             data = fh.read()
         call(c["uri"], data=data, headers={"Authorization": "OAuth " + token, "offset": "0", "file_size": str(size)})
@@ -114,7 +133,7 @@ def ig_story(page_id, token, video, code):
         print("Instagram direct upload did not work (%s), trying a public link instead" % str(e)[:100])
     if not container:
         url = public_url_from_release(video, code)
-        container = call("%s/%s/media" % (GRAPH, ig), form={"media_type": "STORIES", "video_url": url, "access_token": token})["id"]
+        container = call("%s/%s/media" % (GRAPH, ig), form=dict(extra, video_url=url, access_token=token))["id"]
     wait_ready(container, token)
     return call("%s/%s/media_publish" % (GRAPH, ig), form={"creation_id": container, "access_token": token})["id"]
 
@@ -132,8 +151,14 @@ def main():
     except Exception:
         plan = {}
     token = page_token_for(page_id, token)
-    for name, key, fn in (("Facebook Story", "fb_story_id", lambda: fb_story(page_id, token, video)),
-                          ("Instagram Story", "ig_story_id", lambda: ig_story(page_id, token, video, plan.get("code", "ad")))):
+    parts = set(p.strip() for p in os.environ.get("PARTS", "fb_story,ig_story,ig_reel").split(","))
+    code = plan.get("code", "ad")
+    jobs = (("fb_story", "Facebook Story", "fb_story_id", lambda: fb_story(page_id, token, video)),
+            ("ig_story", "Instagram Story", "ig_story_id", lambda: ig_publish(page_id, token, video, code, "STORIES")),
+            ("ig_reel", "Instagram Reel", "ig_reel_id", lambda: ig_publish(page_id, token, video, code, "REELS")))
+    for part, name, key, fn in jobs:
+        if part not in parts:
+            continue
         try:
             posted[key] = fn()
             print("%s posted. id: %s" % (name, posted[key]))

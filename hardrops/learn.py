@@ -197,6 +197,8 @@ def refresh_metrics(ad, token, errs):
             metrics["fb_story"] = fb_video_metrics(posted["fb_story_id"], token, errs)
         if posted.get("ig_story_id"):
             metrics["ig_story"] = ig_metrics(posted["ig_story_id"], token, errs)
+        if posted.get("ig_reel_id"):
+            metrics["ig_reel"] = ig_metrics(posted["ig_reel_id"], token, errs)
     if any(metrics.values()):   # only overwrite what we know when new numbers really came back
         ad["metrics"] = metrics
         ad["reach"], ad["actions"] = summarize(metrics)
@@ -270,13 +272,18 @@ def cmd_record():
         print("record: no plan file, nothing to log")
         return
     posted = load(os.environ.get("AD_POSTED", "ad_posted.json"), {})
-    ads = [a for a in load(ADS, []) if a.get("code") != plan["code"] or a.get("date") != plan["date"]]
+    all_ads = load(ADS, [])
+    for a in all_ads:   # a second run for the same ad adds to what was already posted
+        if a.get("code") == plan["code"] and a.get("date") == plan["date"]:
+            posted = dict(a.get("posted", {}), **{k: v for k, v in posted.items() if k != "story_errors"})
+            posted["story_errors"] = a.get("posted", {}).get("story_errors", []) + [e for e in load(os.environ.get("AD_POSTED", "ad_posted.json"), {}).get("story_errors", [])]
+    ads = [a for a in all_ads if a.get("code") != plan["code"] or a.get("date") != plan["date"]]
     ads.append({"date": plan["date"], "code": plan["code"], "genes": plan["genes"], "variant": plan["variant"],
                 "variant_key": plan.get("variant_key", ""), "reason": plan.get("reason", ""), "posted": posted, "orders": 0, "learned": False})
     save(ADS, ads[-400:])
     print("record: logged ad", plan["code"], plan["genes"])
     ok = lambda k: "yes" if posted.get(k) else "no"
-    msg = "Ad %s is live.\nFacebook video: %s | Facebook Story: %s | Instagram Story: %s" % (plan["code"], ok("fb_video_id"), ok("fb_story_id"), ok("ig_story_id"))
+    msg = "Ad %s is live.\nFacebook video: %s | Facebook Story: %s | Instagram Reel: %s | Instagram Story: %s" % (plan["code"], ok("fb_video_id"), ok("fb_story_id"), ok("ig_reel_id"), ok("ig_story_id"))
     if posted.get("story_errors"):
         msg += "\nProblems:\n" + "\n".join(posted["story_errors"][:3])
     tell(msg)
