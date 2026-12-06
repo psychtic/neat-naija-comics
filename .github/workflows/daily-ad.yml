@@ -2,10 +2,11 @@ name: Daily WhatsApp ad video
 on:
   schedule:
     # GitHub's timer is often late, so there are three start times. The first one that runs makes the ad
-    # (6:30 AM Nigeria time + 30 minutes of veto time = posted about 7:00 AM). The others see it already ran and stop.
-    - cron: "30 5 * * *"
-    - cron: "0 6 * * *"
-    - cron: "30 6 * * *"
+    # (about 6:20 AM Nigeria time + 30 minutes of veto time = posted about 7:00 AM). Odd minutes are used on purpose: GitHub is busiest on :00 and :30. The others see it already ran and stop.
+    - cron: "17 5 * * *"
+    - cron: "43 5 * * *"
+    - cron: "13 6 * * *"
+    - cron: "47 6 * * *"
   workflow_dispatch:
     inputs:
       post_to_facebook:
