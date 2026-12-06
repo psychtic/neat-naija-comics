@@ -54,15 +54,23 @@ def render_video(tl, silent_path, stills=None, stills_dir="."):
 def main(out_path):
     date = learn.today()
     seed = date.toordinal() * 7919 + int(os.environ.get("SEED", "0"))
-    rng = random.Random(seed)
+    rng, crng = random.Random(seed), random.Random(seed + 1)   # crng only builds the ad, so the same genes give the same ad
     ads = learn.load(learn.ADS, [])
+    earlier = [a for a in ads if a.get("date") == date.isoformat() and a.get("variant_key")]
+    vidx = None
     if os.environ.get("FORCE_GENES"):
         genes, reason = json.loads(os.environ["FORCE_GENES"]), "forced for a test"
+    elif earlier:   # an ad was already posted today: make that same ad again so every place gets the identical video
+        genes, reason = earlier[-1]["genes"], "same ad as earlier today, rebuilt so every place shows the identical video"
+        vidx = int(earlier[-1]["variant_key"].split(":")[1])
     else:
         genes, reason = learn.choose(date, rng)
     recent = [a.get("variant_key", "") for a in ads[-12:]]
-    vidx, vkey = creative.pick_variant(genes["hook"], date, recent, rng)
-    tl = creative.compose(genes, vidx, date, rng)
+    if vidx is None:
+        vidx, vkey = creative.pick_variant(genes["hook"], date, recent, crng)
+    else:
+        vkey = earlier[-1]["variant_key"]
+    tl = creative.compose(genes, vidx, date, crng)
     number = os.environ.get("WHATSAPP_NUMBER", "").strip() or creative.BRAND["number_default"]
     code = creative.tracking_code(date)
     print("Ad code", code, "| genes", genes, "| season", creative.season_for(date), "|", reason)
