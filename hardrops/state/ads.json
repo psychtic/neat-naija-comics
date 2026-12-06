@@ -3,26 +3,26 @@
   "date": "2026-12-06",
   "code": "D1206",
   "genes": {
-   "hook": "time",
+   "hook": "price",
    "body": "A",
    "palette": "gold",
    "cta": "book",
    "bpm": 140
   },
   "variant": [
-   "BUSY",
-   "WEEK?",
-   "SKIP THE",
-   "LAUNDRY."
+   "LAUNDRY",
+   "FROM ₦800.",
+   "NO",
+   "STRESS."
   ],
-  "variant_key": "time:1:BUSY|WEEK?|SKIP THE|LAUNDRY.",
-  "reason": "hook=time (no data yet), body=A (no data yet), palette=gold (no data yet), cta=book (testing), bpm=140 (no data yet)",
+  "variant_key": "price:1:LAUNDRY|FROM ₦800.|NO|STRESS.",
+  "reason": "hook=price (no data yet), body=A (no data yet), palette=gold (no data yet), cta=book (testing), bpm=140 (no data yet)",
   "posted": {
    "story_errors": [],
-   "fb_story_id": "1180528694502279",
-   "ig_story_id": "18115917911247102",
-   "fb_video_id": "1864949587943295",
-   "ig_reel_id": "17919586626517991"
+   "fb_story_id": "978957028375158",
+   "ig_story_id": "18082715093391577",
+   "fb_video_id": "2231307394451789",
+   "ig_reel_id": "17894054664686462"
   },
   "orders": 0,
   "learned": false
