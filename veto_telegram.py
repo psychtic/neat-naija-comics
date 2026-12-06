@@ -69,6 +69,8 @@ def main():
         call("sendVideo", {"chat_id": CHAT, "caption": head, "reply_markup": buttons, "supports_streaming": "true"}, file=("video", video), timeout=180)
         if caption:
             call("sendMessage", {"chat_id": CHAT, "text": "Caption:\n\n" + caption[:3800]})
+        if os.path.exists("ad_notes.txt"):
+            call("sendMessage", {"chat_id": CHAT, "text": open("ad_notes.txt", encoding="utf-8").read()[:3800]})
     except Exception as e:
         answer(False, "could not reach Telegram (" + str(e)[:120] + ")")
 

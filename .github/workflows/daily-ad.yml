@@ -5,11 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       post_to_facebook:
-        description: "Also post the video to the Facebook page? (true or false)"
+        description: "Also post the ad (Facebook video, Facebook Story, Instagram Story)? (true or false)"
         default: "false"
       veto_minutes:
         description: "Minutes to wait for a Telegram veto before posting (30 normally, 1 for a quick test)"
         default: "30"
+permissions:
+  contents: write   # lets the robot save what it learned (hardrops/state) and host the Instagram video
 jobs:
   ad:
     runs-on: ubuntu-latest
@@ -21,18 +23,30 @@ jobs:
           python-version: "3.12"
       - name: Install tools
         run: |
-          pip install pillow numpy
+          pip install pillow numpy scipy playwright
+          python -m playwright install --with-deps chromium
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
-      - name: Make the ad video
+      - name: Learn from past ads (results, orders you told the Telegram bot)
+        continue-on-error: true
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python hardrops/learn.py learn
+      - name: Make today's ad (new hard-drops style; old design is the safety net)
         env:
           WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
-        run: python make_ad_video.py ad.mp4
-      - name: Make the Story version (Instagram and Facebook Stories)
-        env:
-          WHATSAPP_NUMBER: ${{ vars.WHATSAPP_NUMBER || secrets.WHATSAPP_NUMBER }}
-          AD_FORMAT: story
-        run: python make_ad_video.py ad_story.mp4
+        run: |
+          if python hardrops/make_ad.py ad.mp4; then
+            cp ad.mp4 ad_story.mp4
+          else
+            echo "::warning::The new ad engine failed, using the old design today"
+            rm -f ad_plan.json
+            python make_ad_video.py ad.mp4
+            AD_FORMAT=story python make_ad_video.py ad_story.mp4
+          fi
       - name: Keep the video for 14 days
         uses: actions/upload-artifact@v4
         with:
@@ -41,6 +55,7 @@ jobs:
             ad.mp4
             ad.txt
             ad_story.mp4
+            ad_plan.json
           retention-days: 14
       - name: Send to Telegram and wait for a veto
         id: veto
@@ -56,3 +71,36 @@ jobs:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: python post_ad_facebook.py ad.mp4 ad.txt
+      - name: Post the Story (Facebook and Instagram)
+        if: steps.veto.outputs.approved == 'true'
+        continue-on-error: true
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python hardrops/post_stories.py ad_story.mp4
+      - name: Log the ad so the robot can learn from it later
+        if: steps.veto.outputs.approved == 'true'
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python hardrops/learn.py record
+      - name: Sunday report
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python hardrops/learn.py report
+      - name: Save what the robot learned
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name "neatnaija-robot"
+          git config user.email "robot@users.noreply.github.com"
+          git add hardrops/state
+          if git diff --cached --quiet; then echo "Nothing new to save"; else
+            git commit -m "Robot memory update"
+            git pull --rebase origin main || true
+            git push origin HEAD:main || git push origin HEAD:main
+          fi

@@ -1,0 +1,8 @@
+{
+  "name": "NEATNAIJA",
+  "number_default": "2349074412554",
+  "prices": [["SHIRT", "₦800"], ["TROUSER", "₦800"], ["KAFTAN", "₦1,500"], ["GOWN", "₦1,500"], ["TWO-PIECE", "₦2,000"], ["BABANRIGA", "₦3,000"]],
+  "from_price": "₦800",
+  "services": ["LAUNDRY", "DRY CLEANING", "SOFA & CARPET", "FUMIGATION", "OFFICE CLEANING"],
+  "hashtags": "#Neatnaija #LaundryPickup #LaundryService #CleaningService #Nigeria"
+}

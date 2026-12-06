@@ -75,7 +75,17 @@ def main():
     req = urllib.request.Request("%s/%s/videos" % (GRAPH_VIDEO, page_id), data=body, headers={"Content-Type": ctype})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
-            print("Posted to Facebook. Video id:", json.loads(r.read().decode("utf-8")).get("id"))
+            vid = json.loads(r.read().decode("utf-8")).get("id")
+            print("Posted to Facebook. Video id:", vid)
+            try:   # remembered so the learning loop can check how this ad performed
+                try:
+                    done = json.load(open("ad_posted.json", encoding="utf-8"))
+                except (OSError, ValueError):
+                    done = {}
+                done["fb_video_id"] = vid
+                json.dump(done, open("ad_posted.json", "w", encoding="utf-8"))
+            except OSError:
+                pass
     except urllib.error.HTTPError as e:
         try:
             err = json.loads(e.read().decode("utf-8")).get("error", {})

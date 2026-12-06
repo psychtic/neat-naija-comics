@@ -1,0 +1,6 @@
+_build.html
+__pycache__/
+*.pyc
+ad_plan.json
+ad_posted.json
+ad_notes.txt
