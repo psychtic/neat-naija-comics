@@ -50,5 +50,33 @@
   },
   "orders": 0,
   "learned": false
+ },
+ {
+  "date": "2026-12-07",
+  "code": "D1207",
+  "genes": {
+   "hook": "convenience",
+   "body": "A",
+   "palette": "deepgreen",
+   "cta": "chat",
+   "bpm": 120
+  },
+  "variant": [
+   "WE COME",
+   "TO YOU.",
+   "PICKUP.",
+   "DELIVERY."
+  ],
+  "variant_key": "convenience:0:WE COME|TO YOU.|PICKUP.|DELIVERY.",
+  "reason": "hook=convenience (no data yet), body=A (no data yet), palette=deepgreen (testing), cta=chat (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "fb_video_id": "2619139615266073",
+   "story_errors": [],
+   "fb_story_id": "1835194271096025",
+   "ig_story_id": "17915049975308173",
+   "ig_reel_id": "18166812880506831"
+  },
+  "orders": 0,
+  "learned": false
  }
 ]
