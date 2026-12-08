@@ -60,8 +60,12 @@ def choose(date, rng):
     genes, notes = {}, []
     for dim, opts in GENE_OPTIONS.items():
         cand = list(opts)
-        if dim == "hook" and last_hook in cand and len(cand) > 1:
-            cand.remove(last_hook)   # never the same hook two days running
+        if dim == "hook":   # never repeat a format/hook from the last 3 ads, so the feed never looks like a repeat
+            recent_hooks = [a["genes"]["hook"] for a in ads[-3:]]
+            fresh = [v for v in cand if v not in recent_hooks]
+            cand = fresh or [v for v in cand if v != last_hook] or cand
+            if last_hook is not None and last_hook not in ("case", "compare", "myth"):
+                cand = [v for v in cand if v in ("case", "compare", "myth")] or cand   # after a steps-style ad, always a different kind
         if rng.random() < EPSILON:
             least = min(stat(bandit, dim, v)[2] for v in cand)
             pick = rng.choice([v for v in cand if stat(bandit, dim, v)[2] == least])

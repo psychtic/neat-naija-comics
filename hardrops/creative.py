@@ -4,7 +4,7 @@ It holds the copy bank (hooks, payoffs, CTAs), the colour palettes, and `compose
 "genes" (hook type, body layout, palette, CTA, tempo) into a frame-exact timeline of scenes and sound hits.
 The learning loop (learn.py) decides WHICH genes to try; this file decides what each gene looks like.
 """
-import datetime, json, os, random, urllib.parse
+import datetime, json, os, random, re, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "brand.json"), encoding="utf-8") as fh:
@@ -18,7 +18,7 @@ PALETTES = {
 }
 
 GENE_OPTIONS = {
-    "hook": ["pain", "price", "time", "convenience", "season"],
+    "hook": ["pain", "price", "time", "convenience", "season", "case", "compare", "myth"],
     "body": ["A", "B", "C", "D"],
     "palette": list(PALETTES),
     "cta": ["chat", "book", "send"],
@@ -46,7 +46,27 @@ HOOKS = {
              ("BUSY", "WEEK?", "SKIP THE", "LAUNDRY.")],
     "convenience": [("WE COME", "TO YOU.", "PICKUP.", "DELIVERY."),
                     ("DON'T LEAVE", "THE HOUSE.", "WE COME", "TO YOU.")],
+    # the three non-explainer formats (see compose): each is a different kind of marketing animation
+    "case": [("QUICK", "CASE STUDY.", "ONE ORDER.", "NO STRESS."),
+             ("CASE", "STUDY.", "BUSY WEEK.", "SOLVED."),
+             ("HOW ONE", "ORDER WORKS.", "START TO", "FINISH.")],
+    "compare": [("WASH IT", "YOURSELF?", "OR LET", "US."),
+                ("YOU VS", "THE LAUNDRY.", "WE'LL", "WIN IT.")],
+    "myth": [("3 LAUNDRY", "MYTHS.", "BUSTED.", "FAST."),
+             ("LAUNDRY", "MYTHS?", "LET'S", "BUST THEM.")],
 }
+NEW_FORMATS = ("case", "compare", "myth")
+PAIN_ROWS = [("HAND WASH", "HOURS"), ("RAIN + DRYING", "STRESS"), ("IRONING", "MORE HOURS"),
+             ("THE SHOP RUN", "TRAFFIC"), ("SUNDAY NIGHT", "PANIC")]
+MYTHS = [("TOO<br>PRICEY.", "FROM<br>{from_price}."), ("TOO<br>FAR.", "WE COME<br>TO YOU."), ("TOO MUCH<br>HASSLE.", "ONE<br>MESSAGE.")]
+
+
+def _money(n):
+    return "\u20a6{:,}".format(n)
+
+
+def _plural(name, n):
+    return name if n == 1 else name + "S"
 
 
 def season_for(d):
@@ -200,27 +220,97 @@ def compose(genes, variant_idx, date, rng):
         hit(c + 5.2, "drop", 1.6, .9)
         return c + 7
 
+    def case_study(c):
+        """A sample order built from the real price list. It is labelled EXAMPLE, never a made-up customer."""
+        pool = [(n, int(re.sub(r"\D", "", p))) for n, p in BRAND["prices"]]
+        picks = rng.sample(pool, 3)
+        rows_, total, parts = [], 0, []
+        for n, price in picks:
+            cnt = rng.randint(3, 10) if price <= 800 else rng.randint(1, 4)
+            line = "%d %s" % (cnt, _plural(n, cnt))
+            rows_.append({"l": line, "p": _money(cnt * price)})
+            total += cnt * price
+            parts.append("%s %s" % (line.lower(), _money(cnt * price)))
+        tl["caption_extra"] = "Example order at our listed prices: " + ", ".join(parts) + ". Total " + _money(total) + "."
+        # the problem (3 beats)
+        bg(c, c + 1, "dark"); tx(c, c + 1, "THE<br>PROBLEM.", 300, "light", 820); hit(c, "thud", 1.0, .6)
+        bg(c + 1, c + 3, "light"); tx(c + 1, c + 3, "PILING UP<br>& NO TIME.", 230, "dark", 760); hit(c + 1, "drop", 1.4, .8)
+        c += 3
+        # the fix (3 beats)
+        bg(c, c + 1, "dark"); tx(c, c + 1, "THE FIX.", 300, "light", 820); hit(c, "thud", 1.0, .6)
+        bg(c + 1, c + 3, "acc"); tx(c + 1, c + 3, "ONE<br>WHATSAPP.", 320, "dark", 700); hit(c + 1, "drop", 1.5, .9, riser=.4)
+        c += 3
+        # the bill (7 beats)
+        bg(c, c + 7, "dark2")
+        tx(c, c + 7, 'SAMPLE<br><span class="a">ORDER.</span>', 140, "light", 215); hit(c, "thud", .9, .5)
+        for i in range(3):
+            hit(c + 1 + i, "thud", .8, 0.0)
+        tl["rows"] = {"items": rows_, "times": [(c + 1 + i) * B for i in range(3)], "t1": (c + 7) * B}
+        tl["stamp"] = {"t0": (c + 4.6) * B, "t1": (c + 7) * B, "text": "TOTAL " + _money(total)}
+        hit(c + 4.6, "drop", 1.6, .9)
+        tl["stripes"].append([c * B, (c + 3) * B])
+        c += 7
+        # the result (3 beats)
+        for i, (word, bgk, col) in enumerate([("FRESH.", "dark", "light"), ("PRESSED.", "acc", "dark"), ("DELIVERED.", "light", "dark")]):
+            bg(c + i, c + i + 1, bgk); tx(c + i, c + i + 1, word, 340, col, 820)
+            hit(c + i, "drop" if i == 2 else "thud", 1.5 if i == 2 else 1.0, .9 if i == 2 else .6, **({"riser": .45} if i == 2 else {}))
+        return c + 3
+
+    def compare_rows(c):
+        rows_ = [{"l": a, "p": b} for a, b in rng.sample(PAIN_ROWS, 3)] + [{"l": "NEATNAIJA", "p": "1 MESSAGE"}]
+        bg(c, c + 7, "dark2")
+        tx(c, c + 7, 'WASH DAY:<br><span class="a">YOU VS US.</span>', 130, "light", 215); hit(c, "thud", .9, .5)
+        for i in range(4):
+            hit(c + 1 + i, "thud" if i < 3 else "drop", .8 if i < 3 else 1.4, 0.0 if i < 3 else .8)
+        tl["rows"] = {"items": rows_, "times": [(c + 1 + i) * B for i in range(4)], "t1": (c + 7) * B}
+        tl["stamp"] = {"t0": (c + 5.2) * B, "t1": (c + 7) * B, "text": "WE GOT IT."}
+        hit(c + 5.2, "drop", 1.6, .9)
+        return c + 7
+
+    def myths(c):
+        for myth, fact in MYTHS:
+            bg(c, c + 1, "dark"); tx(c, c + 1, '<span style="font-size:.4em" class="a">MYTH:</span><br>' + myth, 260, "light", 640)
+            hit(c, "thud", 1.0, .6)
+            bg(c + 1, c + 3, "acc")
+            tx(c + 1, c + 3, '<span style="font-size:.4em">FACT:</span><br>' + fact.replace("{from_price}", BRAND["from_price"]), 260, "dark", 640)
+            hit(c + 1, "drop", 1.5, .9)
+            c += 3
+        tl["stripes"].append([(c - 9) * B, c * B])
+        return c
+
     layouts = {"A": [steps, prices], "B": [services, prices], "C": [steps, services, promise], "D": [prices, steps]}
-    for fn in layouts[genes["body"]]:
+    fmt = genes["hook"]
+    if fmt == "case":
+        body_fns, has_typing = [case_study], False
+    elif fmt == "compare":
+        body_fns, has_typing = [compare_rows, promise], True
+    elif fmt == "myth":
+        body_fns, has_typing = [myths], True
+    else:
+        body_fns, has_typing = layouts[genes["body"]], True
+    for fn in body_fns:
         c = fn(c)
 
     # ---- typing scene (6 beats): quiet moment, then the "send" and a drop
-    hdr1, hdr2 = rng.choice(TYPING_HEADERS)
-    word = rng.choice(TYPING_WORDS)
     typing_start = c
-    bg(c, c + 4.2, "dark")
-    tx(c, c + 4.2, _esc(hdr1) + '<br><span class="a">' + _esc(hdr2) + "</span>", 130, "light", 330); hit(c, "thud", 1.0, .6)
-    step = min(.12, 1.4 * B / len(word))
-    type0 = (c + 2.0) * B
-    tl["typing"] = {"t0": (c + 1.6) * B, "t1": (c + 3.5) * B, "word": word, "type0": type0, "step": step,
-                    "send0": (c + 3.5) * B, "send1": (c + 4.2) * B}
-    hit(c + 1.6, "pop", .3)
-    for i in range(len(word)):
-        tl["hits"].append({"t": round(type0 + i * step, 3), "type": "tick", "shake": .12, "flash": 0.0})
-    hit(c + 3.5, "whoosh", 0.0)
-    bg(c + 4.2, c + 6, "acc"); tx(c + 4.2, c + 6, "THAT'S<br>IT.", 420, "dark", 430); hit(c + 4.2, "drop", 1.5, .9, riser=.55)
-    energy_end_1 = typing_start
-    c += 6
+    if has_typing:
+        hdr1, hdr2 = rng.choice(TYPING_HEADERS)
+        word = rng.choice(TYPING_WORDS)
+        bg(c, c + 4.2, "dark")
+        tx(c, c + 4.2, _esc(hdr1) + '<br><span class="a">' + _esc(hdr2) + "</span>", 130, "light", 330); hit(c, "thud", 1.0, .6)
+        step = min(.12, 1.4 * B / len(word))
+        type0 = (c + 2.0) * B
+        tl["typing"] = {"t0": (c + 1.6) * B, "t1": (c + 3.5) * B, "word": word, "type0": type0, "step": step,
+                        "send0": (c + 3.5) * B, "send1": (c + 4.2) * B}
+        hit(c + 1.6, "pop", .3)
+        for i in range(len(word)):
+            tl["hits"].append({"t": round(type0 + i * step, 3), "type": "tick", "shake": .12, "flash": 0.0})
+        hit(c + 3.5, "whoosh", 0.0)
+        bg(c + 4.2, c + 6, "acc"); tx(c + 4.2, c + 6, "THAT'S<br>IT.", 420, "dark", 430); hit(c + 4.2, "drop", 1.5, .9, riser=.55)
+        energy_end_1 = typing_start
+        c += 6
+    else:
+        energy_end_1 = c
 
     # ---- payoff (3 beats)
     p1, p2, tag = payoff
@@ -257,11 +347,12 @@ def tracking_code(d):
     return "D%02d%02d" % (d.month, d.day)
 
 
-def caption(genes, variant, date, number, code):
+def caption(genes, variant, date, number, code, extra=None):
     w1, w2, t1, t2 = variant
     wa = "https://wa.me/" + number + "?text=" + urllib.parse.quote("Hi Neatnaija, I need a laundry pickup please. (Ad code %s)" % code)
     price_line = " | ".join("%s %s" % (n.title(), p) for n, p in BRAND["prices"][:4])
     lines = ["%s %s %s %s" % (w1, w2, t1, t2), "", "Laundry pickup and delivery, straight to your door.", "",
+             *([extra, ""] if extra else []),
              "Prices: " + price_line, "Also: " + ", ".join(s.title() for s in BRAND["services"]), "",
              "Chat with us now: " + wa, "", BRAND["hashtags"]]
     return "\n".join(lines)

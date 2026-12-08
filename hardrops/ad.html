@@ -59,7 +59,9 @@ window.ready=document.fonts.load('900 100px HD').then(()=>document.fonts.ready).
     const w=s.getBoundingClientRect().width,max=940;
     d.style.fontSize=(TL.texts[i].size*(w>max?max/w:1))+'px';d.style.display='none'});
   rowEls.forEach(e=>{e.style.display='flex';const sp=e.children[0],b=e.children[1];const need=sp.getBoundingClientRect().width+b.getBoundingClientRect().width+80;if(need>840)e.style.fontSize=(74*840/need)+'px';e.style.display='none'});
-  const st=$('stamp');st.style.display='block';const sw=st.scrollWidth;st.style.display='none';
+  const st=$('stamp');st.style.display='inline-block';st.style.width='auto';const sw=st.getBoundingClientRect().width;
+  if(sw>880)st.style.fontSize=(140*880/sw)+'px';
+  st.style.width='900px';st.style.display='none';
   return true;
 });
 

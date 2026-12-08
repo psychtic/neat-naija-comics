@@ -70,6 +70,8 @@ def main(out_path):
         vidx, vkey = creative.pick_variant(genes["hook"], date, recent, crng)
     else:
         vkey = earlier[-1]["variant_key"]
+    if genes["hook"] in creative.NEW_FORMATS:
+        genes["body"] = "-"   # the new formats build their own middle section, so the body gene does not apply
     tl = creative.compose(genes, vidx, date, crng)
     number = os.environ.get("WHATSAPP_NUMBER", "").strip() or creative.BRAND["number_default"]
     code = creative.tracking_code(date)
@@ -89,7 +91,7 @@ def main(out_path):
 
     base = os.path.splitext(out_path)[0]
     with open(base + ".txt", "w", encoding="utf-8") as fh:
-        fh.write(creative.caption(genes, tl["variant"], date, number, code))
+        fh.write(creative.caption(genes, tl["variant"], date, number, code, tl.get("caption_extra")))
     plan = {"engine": "hardrops", "date": date.isoformat(), "code": code, "genes": genes, "variant": tl["variant"],
             "variant_key": vkey, "reason": reason, "season": creative.season_for(date)}
     with open("ad_plan.json", "w", encoding="utf-8") as fh:
