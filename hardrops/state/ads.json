@@ -23,7 +23,8 @@
    "story_errors": []
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-06",
@@ -49,7 +50,8 @@
    "story_errors": []
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-07",
@@ -75,6 +77,35 @@
    "fb_story_id": "1835194271096025",
    "ig_story_id": "17915049975308173",
    "ig_reel_id": "18166812880506831"
+  },
+  "orders": 0,
+  "learned": true,
+  "no_data": true
+ },
+ {
+  "date": "2026-12-09",
+  "code": "D1209",
+  "genes": {
+   "hook": "myth",
+   "body": "-",
+   "palette": "deepgreen",
+   "cta": "book",
+   "bpm": 140
+  },
+  "variant": [
+   "LAUNDRY",
+   "MYTHS?",
+   "LET'S",
+   "BUST THEM."
+  ],
+  "variant_key": "myth:1:LAUNDRY|MYTHS?|LET'S|BUST THEM.",
+  "reason": "hook=myth (no data yet), body=C (testing), palette=deepgreen (no data yet), cta=book (testing), bpm=140 (no data yet)",
+  "posted": {
+   "fb_video_id": "1494671709285276",
+   "story_errors": [],
+   "fb_story_id": "1913387872964027",
+   "ig_story_id": "18154728523568954",
+   "ig_reel_id": "18348697459286944"
   },
   "orders": 0,
   "learned": false
