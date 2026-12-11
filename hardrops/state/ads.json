@@ -108,6 +108,35 @@
    "ig_reel_id": "18348697459286944"
   },
   "orders": 0,
+  "learned": true,
+  "no_data": true
+ },
+ {
+  "date": "2026-12-11",
+  "code": "D1211",
+  "genes": {
+   "hook": "case",
+   "body": "-",
+   "palette": "gold",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "HOW ONE",
+   "ORDER WORKS.",
+   "START TO",
+   "FINISH."
+  ],
+  "variant_key": "case:2:HOW ONE|ORDER WORKS.|START TO|FINISH.",
+  "reason": "hook=case (no data yet), body=D (no data yet), palette=gold (no data yet), cta=book (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "fb_video_id": "30097491733270411",
+   "story_errors": [],
+   "fb_story_id": "2237582017150317",
+   "ig_story_id": "18103946792661123",
+   "ig_reel_id": "17982159093172334"
+  },
+  "orders": 0,
   "learned": false
  }
 ]
