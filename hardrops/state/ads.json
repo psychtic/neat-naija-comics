@@ -128,13 +128,13 @@
    "FINISH."
   ],
   "variant_key": "case:2:HOW ONE|ORDER WORKS.|START TO|FINISH.",
-  "reason": "hook=case (no data yet), body=D (no data yet), palette=gold (no data yet), cta=book (no data yet), bpm=120 (no data yet)",
+  "reason": "same ad as earlier today, rebuilt so every place shows the identical video",
   "posted": {
-   "fb_video_id": "30097491733270411",
+   "fb_video_id": "1191194213422707",
    "story_errors": [],
-   "fb_story_id": "2237582017150317",
-   "ig_story_id": "18103946792661123",
-   "ig_reel_id": "17982159093172334"
+   "fb_story_id": "998327106330388",
+   "ig_story_id": "17915837154595904",
+   "ig_reel_id": "18102985181403353"
   },
   "orders": 0,
   "learned": false
