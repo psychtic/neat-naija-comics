@@ -56,7 +56,7 @@ def build_html(scene, number):
         if name.startswith("scenes_") and name.endswith(".js"):
             with open(os.path.join(HERE, name), encoding="utf-8") as fh:
                 js += fh.read() + "\n"
-    html = html.replace("__SCENES__", js).replace("__SCENE__", scene).replace("__NUMBER__", number)
+    html = html.replace("__SCENES__", js).replace("__SCENE__", scene).replace("__NUMBER__", number).replace("__THEME__", os.environ.get("DOODLE_THEME", "sketch"))
     path = os.path.join(HERE, "_build.html")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(html)

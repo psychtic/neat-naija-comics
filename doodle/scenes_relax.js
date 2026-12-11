@@ -12,7 +12,7 @@ SC.relax=(function(){
   hits.push({t:T.reveal,type:'tada'},{t:T.cap1,type:'pop'},{t:T.cap2,type:'pop2'},{t:T.end,type:'whoosh'},{t:T.end+.35,type:'pop'},{t:T.end+.75,type:'pop'},{t:T.end+1.15,type:'pop'},{t:T.end+1.6,type:'ding',n:5});
   function cleaner(x,fy,s,t,work){ // returns pose+extra for a cleaner at time t; work(t,x,fy,s) -> {pose,extra}
     return work(t,x,fy,s)}
-  const OUT={shoe:C.ink,torso:C.green,torsoW:52*0.72,sleeves:C.green,sleeveW:24,hair:'cap',cap:C.dgreen,face:1};
+  const OUT={shoe:C.ink,torso:C.green,torsoW:52*0.72,sleeves:C.green,sleeveW:24,hair:'cap',cap:C.dgreen,face:1,nn:true};
   function walkPath(t,t0,t1,from,to){const u=clamp((t-t0)/(t1-t0));return[lerp(from[0],to[0],u),lerp(from[1],to[1],u),u]}
   function drawCleaner(t,id){ // 'A' mop, 'B' broom, 'C' window
     const cfg={A:{tx:360,fy:1400,s:.74,d:0},B:{tx:800,fy:1380,s:.72,d:.15},C:{tx:215,fy:1195,s:.62,d:.3}}[id];
@@ -32,16 +32,16 @@ SC.relax=(function(){
     else if(mode==='wave'){P=stand(x,fy,{s,fc:{m:'big',e:'happy'},hR:[x+80*s,fy-HIPH*s-40*s+Math.sin(t*14)*16*s],hL:[x-62*s,fy-HIPH*s+12*s]});}
     else if(id==='A'){const mx=cfg.tx+150*Math.sin((t-T.enterEnd)*3.2),hipy=fy-HIPH*s,lean=(mx-x)*.22;
       const head=[mx+60*s,fy+12],H1=[x+lean+50*s,hipy-20*s];P=stand(x,fy,{s,lean,fc:{m:'smile',e:'dot'},hR:H1,hL:V(H1,head,.3)});
-      extra=()=>{const dx=H1[0]-head[0],dy=H1[1]-head[1],d=Math.hypot(dx,dy);line([head,[H1[0]+dx/d*60,H1[1]+dy/d*60]],9);mopHead(head[0],head[1]+4,0)};}
+      extra=()=>{const dx=H1[0]-head[0],dy=H1[1]-head[1],d=Math.hypot(dx,dy);line([head,[H1[0]+dx/d*60,H1[1]+dy/d*60]],9);mopHead(head[0],head[1]+4,0);const dr=Math.cos((t-T.enterEnd)*3.2)>0?-1:1;[0,1,2].forEach(i=>line([[head[0]+dr*(70+i*8),head[1]+i*14-10],[head[0]+dr*(120+i*16),head[1]+i*14-10]],4,C.ink,1))};}
     else if(id==='B'){const bx=cfg.tx+120*Math.sin((t-T.enterEnd)*3.6+1),hipy=fy-HIPH*s,lean=(bx-x)*.2;
       const head=[bx-70*s,fy+12],H1=[x+lean-40*s,hipy-20*s];P=stand(x,fy,{s,lean,fc:{m:'smile',e:'dot'},hR:V(H1,head,.3),hL:H1});
-      extra=()=>{const dx=H1[0]-head[0],dy=H1[1]-head[1],d=Math.hypot(dx,dy);line([head,[H1[0]+dx/d*60,H1[1]+dy/d*60]],9);broomHead(head[0],head[1]+4,0)}}
+      extra=()=>{const dx=H1[0]-head[0],dy=H1[1]-head[1],d=Math.hypot(dx,dy);line([head,[H1[0]+dx/d*60,H1[1]+dy/d*60]],9);broomHead(head[0],head[1]+4,0);const dr=Math.cos((t-T.enterEnd)*3.6+1)>0?-1:1;[0,1,2].forEach(i=>line([[head[0]+dr*(66+i*8),head[1]+i*14-10],[head[0]+dr*(110+i*16),head[1]+i*14-10]],4,C.ink,1))}}
     else{const w=(t-T.enterEnd)*5,hy=fy-HIPH*s;const hand=[185+60*Math.sin(w),770+30*Math.cos(w)];P=stand(x,fy,{s,fc:{m:'smile',e:'dot'},hR:hand,hL:[x+40*s,hy+40*s],lean:-10});
       extra=()=>{cloth(hand[0]+6,hand[1]-4,.7,C.red);const q=(t*3)%1;if(q<.5){for(let i=0;i<4;i++){ell(x+60*s+q*90+i*8,hy+40*s-q*30*i,4,4,C.lblue,null,0,0,0)}}}}
     const R=person(P,o);extra();
     return R}
   return{dur:15.0,endAt:T.end,hits,
-    cam:t=>{const z=1.16+.04*clamp(t/T.reveal),dy0=-40*z-60;if(t<T.reveal-.1)return[0,dy0,z];const u=ease((t-(T.reveal-.1))/.6),sc=lerp(z,1.5,u);return[0,lerp(dy0,160*(sc-1),u),sc]},
+    cam:t=>{const z=1.42+.05*clamp(t/T.reveal),dy0=-60*z-10;if(t<T.reveal-.1)return[0,dy0,z];const u=ease((t-(T.reveal-.1))/.6),sc=lerp(z,1.5,u);return[0,lerp(dy0,160*(sc-1),u),sc]},
     draw(t){
       sceneBG();windowProp(90,600,230,250);frameProp(700,560,170,140,0);plant(70,1060,1.0);
       doorProp(930,600,130,460,ease((t-T.door)/.6)*(t<T.exitEnd+.6?1:Math.max(0,1-(t-T.exitEnd-.6)*3)));
@@ -57,8 +57,8 @@ SC.relax=(function(){
         fL:[470,1034-lift],fR:[570,1034-lift],kL:[440,930-lift*.7],kR:[610,925-lift*.7],
         face:rev?(t<T.cap1?{e:'wide',m:'o',look:0}:{e:'happy',m:'big'}):{e:'dot',m:'smile'},legdir:[1,-1]};
       if(rev&&t>T.reveal+.5){const u=ease((t-T.reveal-.5)/.5);Pm.hR=V([650,985],[640,830],u)}
-      person(Pm,{torso:'#9c2f3a',torsoW:98,sleeves:'#9c2f3a',sleeveW:36,longSleeves:true,pants:'#9c2f3a',legW:54,thighOnly:true,hair:'tuft',shoe:'#fff'});
-      line([[500,935],[580,935]],8,C.yellow);   // robe belt
+      person(Pm,{torso:'#dddddd',torsoW:98,sleeves:'#9c2f3a',sleeveW:36,longSleeves:true,pants:'#9c2f3a',legW:54,thighOnly:true,hair:'tuft',shoe:'#fff',fold:true});
+      if(THEME!=='sketch')line([[500,935],[580,935]],8,C.yellow);   // robe belt
       const gy=(rev&&t>T.reveal+.5)?lerp(1040,835,ease((t-T.reveal-.5)/.5)):1040,gx=(rev&&t>T.reveal+.5)?lerp(670,640,ease((t-T.reveal-.5)/.5)):670;glass(gx,gy,1);
       // newspaper
       if(!rev){newspaper(540,705+Math.sin(t*1.6)*3,350,300,Math.sin(t*1.3)*.015)}
