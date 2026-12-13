@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      PARTS: ${{ github.event.inputs.post_now_parts || 'feed,fb_story,ig_story,ig_reel' }}
+      PARTS: ${{ github.event.inputs.post_now_parts || 'fb_story,ig_story' }}
     steps:
       - uses: actions/checkout@v4
       - name: Already made today's ad?

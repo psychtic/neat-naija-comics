@@ -1,5 +1,5 @@
 """Posts today's ad as a Facebook Story, an Instagram Story and an Instagram Reel (the Instagram "clip").
-Choose what to post with the PARTS environment variable (default: fb_story,ig_story,ig_reel).
+Choose what to post with the PARTS environment variable (default: fb_story,ig_story).
 
   python hardrops/post_stories.py ad_story.mp4
 
@@ -151,7 +151,7 @@ def main():
     except Exception:
         plan = {}
     token = page_token_for(page_id, token)
-    parts = set(p.strip() for p in os.environ.get("PARTS", "fb_story,ig_story,ig_reel").split(","))
+    parts = set(p.strip() for p in os.environ.get("PARTS", "fb_story,ig_story").split(","))
     code = plan.get("code", "ad")
     jobs = (("fb_story", "Facebook Story", "fb_story_id", lambda: fb_story(page_id, token, video)),
             ("ig_story", "Instagram Story", "ig_story_id", lambda: ig_publish(page_id, token, video, code, "STORIES")),
