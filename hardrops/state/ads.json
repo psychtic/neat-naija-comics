@@ -137,6 +137,33 @@
    "ig_reel_id": "18102985181403353"
   },
   "orders": 0,
+  "learned": true,
+  "no_data": true
+ },
+ {
+  "date": "2026-12-14",
+  "code": "D1214",
+  "genes": {
+   "hook": "pain",
+   "body": "D",
+   "palette": "gold",
+   "cta": "send",
+   "bpm": 120
+  },
+  "variant": [
+   "TIRED OF",
+   "WASHING?",
+   "LET US",
+   "DO IT."
+  ],
+  "variant_key": "pain:2:TIRED OF|WASHING?|LET US|DO IT.",
+  "reason": "hook=pain (no data yet), body=D (no data yet), palette=gold (no data yet), cta=send (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1717858146404245",
+   "ig_story_id": "18136333480749795"
+  },
+  "orders": 0,
   "learned": false
  }
 ]
