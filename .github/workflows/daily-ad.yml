@@ -8,6 +8,10 @@ on:
     - cron: "43 5 * * *"
     - cron: "13 6 * * *"
     - cron: "47 6 * * *"
+    # Backup start times in case GitHub drops the earlier ones (it sometimes does). If an ad already went out today they stop at once.
+    - cron: "53 8 * * *"
+    - cron: "37 11 * * *"
+    - cron: "23 14 * * *"
   workflow_dispatch:
     inputs:
       post_to_facebook:
