@@ -1,0 +1,22 @@
+name: Blender test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender
+          blender --version | head -2
+      - name: Render a test van scene
+        run: blender -b -P blender/van_test.py 2>&1 | tail -25
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender-test
+          path: blender/out/*.png
