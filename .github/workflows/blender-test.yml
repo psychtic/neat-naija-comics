@@ -15,7 +15,9 @@ jobs:
           sudo apt-get install -y -qq blender
           blender --version | head -2
       - name: Render a test van scene
-        run: blender -b -P blender/van_test.py 2>&1 | tail -25
+        run: |
+          set -o pipefail
+          blender -b -P blender/van_test.py 2>&1 | tail -25
       - uses: actions/upload-artifact@v4
         with:
           name: blender-test
