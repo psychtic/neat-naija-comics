@@ -46,7 +46,7 @@ def emit_mat(name, rgb, strength):
     o = n.new("ShaderNodeOutputMaterial"); l.new(e.outputs[0], o.inputs[0]); return m
 def fabric(name, rgb, dirty=False, rough=.85):
     m = bpy.data.materials.new(name); n, l = nodes_of(m); b = principled(m)
-    b.inputs["Roughness"].default_value = rough; b.inputs["Sheen Weight"].default_value = .6; b.inputs["Sheen Roughness"].default_value = .4
+    b.inputs["Roughness"].default_value = rough; b.inputs["Sheen Weight"].default_value = .1 if dirty else .6; b.inputs["Sheen Roughness"].default_value = .4
     tc = n.new("ShaderNodeTexCoord"); wv = n.new("ShaderNodeTexWave"); wv.wave_type = 'BANDS'; wv.inputs["Scale"].default_value = 260; wv.inputs["Distortion"].default_value = 1.5
     l.new(tc.outputs["Object"], wv.inputs["Vector"])
     if not dirty:
@@ -54,8 +54,8 @@ def fabric(name, rgb, dirty=False, rough=.85):
     if dirty:
         nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.5; nz.inputs["Detail"].default_value = 6; nz.inputs["Roughness"].default_value = .7
         l.new(tc.outputs["Object"], nz.inputs["Vector"])
-        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .5; ramp.color_ramp.elements[1].position = .58
-        ramp.color_ramp.elements[0].color = (.16, .11, .06, 1); ramp.color_ramp.elements[1].color = (*rgb, 1)
+        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .56; ramp.color_ramp.elements[1].position = .68
+        ramp.color_ramp.elements[0].color = (*rgb, 1); ramp.color_ramp.elements[1].color = (.07, .045, .025, 1)
         l.new(nz.outputs["Fac"], ramp.inputs["Fac"]); l.new(ramp.outputs["Color"], b.inputs["Base Color"])
     else:
         b.inputs["Base Color"].default_value = (*rgb, 1)
@@ -195,7 +195,8 @@ spark = emit_mat("spark", (1, 1, .92), 30)
 for i in range(16):
     r = random.Random(500 + i); p = O3 + Vector((r.uniform(-.35, .5), r.uniform(-.2, .1), r.uniform(.05, .35))); sz = r.uniform(.02, .04)
     for rot in (0, math.pi / 2):
-        s = cube("sp%d_%d" % (i, int(rot)), p, (sz, .001, .0035), spark); s.rotation_euler = (math.pi / 2 - .0, 0, rot) if False else (0, 0, 0); s.rotation_euler = (0, 0, 0) if rot == 0 else (0, math.pi / 2, 0)
+        if rot: continue
+        s = sphere("sp%d" % i, p, sz * .35, spark, 10)
         st = 205 + r.randint(0, 60); s.scale = (0, 0, 0)
         key(s, st, scale=(0, 0, 0)); key(s, st + 6, scale=(1, 1, 1)); key(s, st + 14, scale=(0, 0, 0))
 t3 = empty("t3k", O3 + Vector((.1, 0, .12)))
