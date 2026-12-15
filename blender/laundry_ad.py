@@ -53,8 +53,8 @@ def fabric(name, rgb, dirty=False, rough=.85):
     if dirty:
         nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 7; nz.inputs["Detail"].default_value = 8; nz.inputs["Roughness"].default_value = .7
         l.new(tc.outputs["Object"], nz.inputs["Vector"])
-        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .45; ramp.color_ramp.elements[1].position = .62
-        ramp.color_ramp.elements[0].color = (.16, .10, .05, 1); ramp.color_ramp.elements[1].color = (*rgb, 1)
+        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .5; ramp.color_ramp.elements[1].position = .58
+        ramp.color_ramp.elements[0].color = (.07, .05, .03, 1); ramp.color_ramp.elements[1].color = (*rgb, 1)
         l.new(nz.outputs["Fac"], ramp.inputs["Fac"]); l.new(ramp.outputs["Color"], b.inputs["Base Color"])
     else:
         b.inputs["Base Color"].default_value = (*rgb, 1)
@@ -104,29 +104,29 @@ def floor_mat(rgb, rough):
     if wood:
         m = bpy.data.materials.new("floor"); n, l = nodes_of(m); b = principled(m); im = n.new("ShaderNodeTexImage"); im.image = bpy.data.images.load(wood)
         mp = n.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (2.2, 2.2, 2.2); tc = n.new("ShaderNodeTexCoord"); l.new(tc.outputs["UV"], mp.inputs[0]); l.new(mp.outputs[0], im.inputs[0])
-        hs = n.new("ShaderNodeHueSaturation"); hs.inputs["Value"].default_value = rgb[0]; l.new(im.outputs["Color"], hs.inputs["Color"]); l.new(hs.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = rough; return m
+        hs = n.new("ShaderNodeHueSaturation"); hs.inputs["Value"].default_value = rgb[0]; hs.inputs["Saturation"].default_value = rgb[1]; l.new(im.outputs["Color"], hs.inputs["Color"]); l.new(hs.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = rough; return m
     return mat("floor", rgb, rough)
 # ====================== SHOT 1: dirty pile  (origin 0,0,0)
 O1 = Vector((0, 0, 0))
-plane("floor1", O1 + Vector((0, 0, 0)), (14, 14), floor_mat((.55, .5, .45), .75))
+plane("floor1", O1 + Vector((0, 0, 0)), (14, 14), floor_mat((.5, .45, .5), .8))
 plane("wall1", O1 + Vector((0, 3.2, 1.5)), (14, 5), mat("wall1", (.42, .4, .36), .95), rot=(math.pi / 2, 0, 0))
-cols = [(.55, .42, .3), (.35, .4, .5), (.5, .47, .38), (.45, .3, .28), (.4, .4, .42), (.6, .55, .4), (.3, .35, .3)]
+cols = [(.12, .2, .42), (.62, .62, .58), (.5, .14, .1), (.14, .4, .25), (.7, .6, .2), (.25, .25, .3), (.45, .3, .5)]
 for i in range(11):
     c = cols[i % len(cols)]; m = fabric("dirty%d" % i, c, dirty=True)
-    r = random.Random(i); x, y = r.uniform(-.33, .33), r.uniform(-.25, .25); z = .07 + (i // 3) * .09 + r.uniform(0, .03)
+    r = random.Random(i); x, y = r.uniform(-.24, .24), r.uniform(-.18, .18); z = .06 + (i // 3) * .08 + r.uniform(0, .03)
     o = cube("g1_%d" % i, O1 + Vector((x, y, z)), (r.uniform(.2, .27), r.uniform(.16, .22), .05), m)
-    o.rotation_euler = (r.uniform(-.4, .4), r.uniform(-.4, .4), r.uniform(0, 6.28)); crumple(o, .09)
+    o.rotation_euler = (r.uniform(-.4, .4), r.uniform(-.4, .4), r.uniform(0, 6.28)); crumple(o, .05)
     if i % 2 == 0:
-        s = cube("g1s_%d" % i, O1 + Vector((x + .15, y + .1, z + .03)), (.13, .06, .04), m); s.rotation_euler = (r.uniform(-.5, .5), 0, r.uniform(0, 6.28)); crumple(s, .07)
+        s = cube("g1s_%d" % i, O1 + Vector((x + .15, y + .1, z + .03)), (.13, .06, .04), m); s.rotation_euler = (r.uniform(-.5, .5), 0, r.uniform(0, 6.28)); crumple(s, .04)
 # dust motes
 dm = emit_mat("dust", (1, .95, .8), 6)
 motes = []
-for i in range(36):
-    r = random.Random(100 + i); o = sphere("mote%d" % i, O1 + Vector((r.uniform(-.8, .8), r.uniform(-.7, .6), r.uniform(.1, .9))), .006, dm, 8); motes.append(o)
+for i in range(22):
+    r = random.Random(100 + i); o = sphere("mote%d" % i, O1 + Vector((r.uniform(-.8, .8), r.uniform(-.7, .6), r.uniform(.1, .9))), .0045, dm, 8); motes.append(o)
     key(o, 1, location=o.location); key(o, 100, location=o.location + Vector((r.uniform(-.15, .15), r.uniform(-.1, .1), r.uniform(.05, .2))))
 t1 = empty("t1k", O1 + Vector((0, 0, .15)))
 area_light("key1", O1 + Vector((1.6, -1.8, 1.6)), t1, 260, 1.2, (1, .88, .7)); area_light("fill1", O1 + Vector((-1.8, -1.2, .9)), t1, 60, 1.5, (.75, .85, 1))
-camera("cam1", 1, 100, O1 + Vector((.9, -1.55, .42)), O1 + Vector((.42, -.95, .3)), O1 + Vector((0, 0, .14)), O1 + Vector((.02, 0, .12)), fstop=2.2)
+camera("cam1", 1, 100, O1 + Vector((1.1, -2.1, .5)), O1 + Vector((.5, -1.35, .33)), O1 + Vector((0, 0, .13)), O1 + Vector((0, 0, .11)), fstop=2.8)
 # ====================== SHOT 2: washer  (origin 30,0,0)
 O2 = Vector((30, 0, 0))
 plane("floor2", O2, (14, 14), mat("floor2", (.85, .88, .86), .12))
@@ -161,22 +161,22 @@ for i in range(46):
     st = 101 + r.randint(0, 50); key(o, st, location=o.location); o.scale = (0, 0, 0); key(o, st - 1, scale=(0, 0, 0)); key(o, st + 4, scale=(1, 1, 1))
     key(o, 200, location=o.location + Vector((r.uniform(-.25, .25), -r.uniform(.05, .5), r.uniform(.15, .75)))); key(o, 199, scale=(1, 1, 1)); 
 t2 = empty("t2k", O2 + Vector((0, -.3, .44)))
-area_light("key2", O2 + Vector((1.2, -2.0, 1.8)), t2, 420, 1.6); area_light("rim2", O2 + Vector((-1.5, -.5, 1.4)), t2, 150, 1.0, (.8, 1, .9))
-camera("cam2", 101, 200, O2 + Vector((.5, -1.9, .72)), O2 + Vector((.12, -1.05, .52)), O2 + Vector((0, -.3, .45)), O2 + Vector((0, -.3, .44)), fstop=2.4)
+area_light("key2", O2 + Vector((1.2, -2.0, 1.8)), t2, 300, 1.6); area_light("rim2", O2 + Vector((-1.5, -.5, 1.4)), t2, 150, 1.0, (.8, 1, .9))
+camera("cam2", 101, 200, O2 + Vector((.5, -2.0, .72)), O2 + Vector((.15, -1.3, .54)), O2 + Vector((0, -.3, .45)), O2 + Vector((0, -.3, .44)), fstop=2.4)
 # ====================== SHOT 3: fresh folded stack (origin 60,0,0)
 O3 = Vector((60, 0, 0))
-plane("floor3", O3, (14, 14), floor_mat((.95, .85, .75), .35)); plane("wall3", O3 + Vector((0, 2.5, 1.5)), (14, 5), grad, rot=(math.pi / 2, 0, 0))
+plane("floor3", O3, (14, 14), floor_mat((1.0, .8, .4), .4)); plane("wall3", O3 + Vector((0, 2.5, 1.5)), (14, 5), grad, rot=(math.pi / 2, 0, 0))
 tcols = [(.97, .97, .98), (.8, .95, .86), (.97, .97, .98), (.9, .95, 1)]
+tcols = [(.97, .97, .98), (.75, .93, .82), (.95, .97, 1), (.97, .97, .98)]
 for i, c in enumerate(tcols):
-    r = random.Random(40 + i); o = cube("fold%d" % i, O3 + Vector((r.uniform(-.006, .006), r.uniform(-.006, .006), .03 + i * .063)), (.17, .13, .03), fabric("fresh%d" % i, c, rough=.7), bevel=.012); o.rotation_euler = (0, 0, r.uniform(-.04, .04))
+    r = random.Random(40 + i); o = cube("fold%d" % i, O3 + Vector((r.uniform(-.008, .008), r.uniform(-.008, .008), .033 + i * .068)), (.2 - i * .006, .15 - i * .004, .033), fabric("fresh%d" % i, c, rough=.7), bevel=.014); o.rotation_euler = (0, 0, r.uniform(-.05, .05))
     sub = o.modifiers.new("s", 'SUBSURF'); sub.levels = 1; sub.render_levels = 2
-cube("ribbon", O3 + Vector((0, 0, .13)), (.022, .135, .125), mat("ribbon", green, .35), bevel=.006)
-cube("ribbon2", O3 + Vector((.03, 0, .264)), (.17, .02, .004), mat("ribbon2", green, .35)) if False else None
+cube("ribbon", O3 + Vector((.07, 0, .135)), (.012, .158, .142), mat("ribbon", green, .35), bevel=.004)
 logo_img = bpy.data.images.load(os.path.join(ROOT, "brand", "logo-transparent.png"))
 def logo_mat(strength):
     m = bpy.data.materials.new("logo"); n, l = nodes_of(m); n.clear(); im = n.new("ShaderNodeTexImage"); im.image = logo_img; tr = n.new("ShaderNodeBsdfTransparent"); em = n.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = strength
     mx = n.new("ShaderNodeMixShader"); o = n.new("ShaderNodeOutputMaterial"); l.new(im.outputs["Color"], em.inputs["Color"]); l.new(im.outputs["Alpha"], mx.inputs[0]); l.new(tr.outputs[0], mx.inputs[1]); l.new(em.outputs[0], mx.inputs[2]); l.new(mx.outputs[0], o.inputs[0]); return m
-tag = plane("tag", O3 + Vector((0, -.2, .1)), (.12, .107), logo_mat(1.0), rot=(math.pi / 2 - .05, 0, 0))
+tag = plane("tag", O3 + Vector((.07, -.162, .15)), (.11, .098), logo_mat(1.0), rot=(math.pi / 2, 0, 0))
 # small second stack (towels)
 for i in range(3):
     cube("tow%d" % i, O3 + Vector((.42, -.08, .04 + i * .075)), (.15, .11, .035), fabric("tow%d" % i, [(.1, .6, .32), (.97, .97, .98), (.1, .6, .32)][i], rough=.9), bevel=.014)
@@ -188,12 +188,15 @@ for i in range(16):
         st = 205 + r.randint(0, 60); s.scale = (0, 0, 0)
         key(s, st, scale=(0, 0, 0)); key(s, st + 6, scale=(1, 1, 1)); key(s, st + 14, scale=(0, 0, 0))
 t3 = empty("t3k", O3 + Vector((.1, 0, .12)))
-area_light("key3", O3 + Vector((1.0, -1.5, 1.4)), t3, 320, 1.4, (1, .95, .88)); area_light("rim3", O3 + Vector((-1.2, 1.0, .9)), t3, 160, 1.0, (.8, 1, .9))
-camera("cam3", 201, 288, O3 + Vector((-.5, -.85, .3)), O3 + Vector((.35, -.75, .24)), O3 + Vector((.1, 0, .13)), O3 + Vector((.12, 0, .13)), fstop=2.0, lens=50)
+area_light("key3", O3 + Vector((1.0, -1.5, 1.4)), t3, 230, 1.4, (1, .95, .88)); area_light("rim3", O3 + Vector((-1.2, 1.0, .9)), t3, 160, 1.0, (.8, 1, .9))
+camera("cam3", 201, 288, O3 + Vector((-.55, -1.1, .3)), O3 + Vector((.3, -1.0, .26)), O3 + Vector((.1, 0, .13)), O3 + Vector((.18, 0, .13)), fstop=2.8, lens=50)
 # ====================== SHOT 4: logo (origin 90,0,0)
 O4 = Vector((90, 0, 0))
-plane("bg4", O4 + Vector((0, 2.5, .3)), (9, 9), grad, rot=(math.pi / 2, 0, 0))
-bk = emit_mat("bokeh", (.8, 1, .85), 5)
+bg4 = bpy.data.materials.new("bg4"); n, l = nodes_of(bg4); n.clear(); tc = n.new("ShaderNodeTexCoord"); gr = n.new("ShaderNodeTexGradient"); l.new(tc.outputs["Object"], gr.inputs[0])
+rp = n.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (.55, .88, .66, 1); rp.color_ramp.elements[1].color = (1, 1, 1, 1); l.new(gr.outputs["Fac"], rp.inputs["Fac"])
+em = n.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.0; l.new(rp.outputs["Color"], em.inputs["Color"]); oo = n.new("ShaderNodeOutputMaterial"); l.new(em.outputs[0], oo.inputs[0])
+plane("bg4", O4 + Vector((0, 2.5, .3)), (9, 9), bg4, rot=(math.pi / 2, 0, 0))
+bk = emit_mat("bokeh", (.25, .8, .45), 1.4)
 for i in range(30):
     r = random.Random(700 + i); o = sphere("bk%d" % i, O4 + Vector((r.uniform(-1.4, 1.4), r.uniform(.8, 2.2), r.uniform(-.9, 1.1))), r.uniform(.03, .09), bk, 12)
     key(o, 289, location=o.location); key(o, 360, location=o.location + Vector((r.uniform(-.1, .1), 0, r.uniform(.1, .3))))
@@ -209,8 +212,9 @@ sc.cycles.max_bounces = 6; sc.cycles.glossy_bounces = 4; sc.cycles.transmission_
 sc.render.use_motion_blur = True
 sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1080, 1920, SCALE
 sc.render.image_settings.file_format = 'PNG'
-try: sc.view_settings.view_transform = 'AgX'
+try: sc.view_settings.view_transform = 'Standard'
 except Exception: pass
+sc.view_settings.look = 'None'
 import time
 for f in FRAMES:
     sc.frame_set(f); sc.render.filepath = os.path.join(OUTDIR, "f%03d.png" % f); t = time.time(); bpy.ops.render.render(write_still=True); print("FRAME", f, "%.1f s" % (time.time() - t), flush=True)
