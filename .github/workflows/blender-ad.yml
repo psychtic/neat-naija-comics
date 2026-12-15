@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "preview = a few small test pictures (about 5 minutes); full = the whole 15 second video"
+        description: "preview = a few small test pictures (about 5 minutes); full = the whole 15 second video (about an hour)"
         default: "preview"
       frames:
-        description: "Preview only: which frames to draw (example 20,70,130,180,230,270,320,350)"
-        default: "20,70,130,180,230,270,320,350"
+        description: "Preview only: which frames to draw (example 15,60,95,130,190,215,250,285,320)"
+        default: "15,60,95,130,190,215,250,285,320"
       samples:
-        description: "Quality (higher = prettier but slower). 32 for preview, 48 for full"
+        description: "Quality (higher = prettier but slower). Preview 32, full 48"
         default: "32"
 permissions:
   contents: write
@@ -27,7 +27,7 @@ jobs:
       - name: Draw the preview pictures
         run: |
           set -o pipefail
-          FRAMES="${{ github.event.inputs.frames }}" SCALE=50 SAMPLES="${{ github.event.inputs.samples }}" OUTDIR=blender/frames blender -b -P blender/laundry_ad.py 2>&1 | grep -E "DOWNLOAD|FRAME|VIEW|OBJ|rror|Traceback|File \"" | tail -60
+          FRAMES="${{ github.event.inputs.frames }}" SCALE=50 SAMPLES="${{ github.event.inputs.samples }}" OUTDIR=blender/frames blender -b -P blender/laundry_ad.py 2>&1 | grep -E "DOWNLOAD|FRAME|VIEW|rror|Traceback|File \"" | tail -60
       - name: Save previews in the repo
         run: |
           pip install -q pillow
@@ -35,3 +35,52 @@ jobs:
           for f in blender/frames/*.png; do python3 -c "from PIL import Image;import sys;im=Image.open(sys.argv[1]).convert('RGB');im.save(sys.argv[2],quality=82)" "$f" "blender/preview/$(basename $f .png).jpg"; done
           git config user.name robot; git config user.email robot@users.noreply.github.com
           git add blender/preview && git commit -qm "Blender ad preview" && git pull -q --rebase && git push -q
+  render:
+    if: github.event.inputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        start: [1, 21, 41, 61, 81, 101, 121, 141, 161, 181, 201, 221, 241, 261, 281, 301, 321, 341]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender
+      - name: Draw 20 frames
+        run: |
+          S=${{ matrix.start }}; E=$((S+19))
+          FRAMES="$S-$E" SCALE=100 SAMPLES="${{ github.event.inputs.samples }}" OUTDIR=blender/frames blender -b -P blender/laundry_ad.py 2>&1 | grep -E "DOWNLOAD|FRAME|rror|Traceback" | tail -30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.start }}
+          path: blender/frames/*.png
+          retention-days: 3
+  finish:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: allframes
+          pattern: frames-*
+          merge-multiple: true
+      - name: Put the ad together (captions, button, music)
+        run: |
+          pip install -q pillow numpy scipy
+          ls allframes | wc -l
+          python3 blender/compose_ad.py allframes ad_blender.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neatnaija-blender-ad
+          path: ad_blender.mp4
+      - name: Send it to Telegram for approval
+        env:
+          T: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          C: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl -s -F chat_id="$C" -F video=@ad_blender.mp4 -F supports_streaming=true -F caption="Neat Naija weekly Blender ad: dirty to fresh (15 s). Review it before it goes anywhere." "https://api.telegram.org/bot$T/sendVideo" | head -c 300

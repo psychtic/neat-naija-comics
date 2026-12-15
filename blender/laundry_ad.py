@@ -111,22 +111,24 @@ def floor_mat(rgb, rough):
 O1 = Vector((0, 0, 0))
 plane("floor1", O1 + Vector((0, 0, 0)), (14, 14), floor_mat((.5, .45, .5), .8))
 plane("wall1", O1 + Vector((0, 3.2, 1.5)), (14, 5), mat("wall1", (.42, .4, .36), .95), rot=(math.pi / 2, 0, 0))
-cols = [(.12, .2, .42), (.62, .62, .58), (.5, .14, .1), (.14, .4, .25), (.7, .6, .2), (.25, .25, .3), (.45, .3, .5)]
+cols = [(.04, .1, .38), (.6, .6, .56), (.5, .06, .05), (.04, .32, .12), (.62, .45, .04), (.3, .3, .33), (.32, .12, .4)]
 def sheet(name, loc, w, h, m, wr=.08):
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=70, y_subdivisions=70, size=1, location=loc); o = bpy.context.active_object; o.name = name; o.scale = (w, h, 1); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); put(o, m)
     return o
-def wrinkle(o, st=.08):
+def wrinkle(o, st=.08, bend=0.0, axis='Y'):
+    if bend:
+        bd = o.modifiers.new("bend", 'SIMPLE_DEFORM'); bd.deform_method = 'BEND'; bd.deform_axis = axis; bd.angle = bend
     d = o.modifiers.new("d", 'DISPLACE'); d.texture = CRUM; d.strength = st; d.mid_level = .5
     d2 = o.modifiers.new("d2", 'DISPLACE'); d2.texture = FINE; d2.strength = st * .3
-    so = o.modifiers.new("so", 'SOLIDIFY'); so.thickness = .006
+    so = o.modifiers.new("so", 'SOLIDIFY'); so.thickness = .012
     bpy.ops.object.shade_smooth()
 CRUM.noise_scale = .13
 for i in range(12):
     c = cols[i % len(cols)]; m = fabric("dirty%d" % i, c, dirty=True)
     r = random.Random(i); x, y = r.uniform(-.2, .2), r.uniform(-.14, .14); z = .03 + (i // 4) * .07 + r.uniform(0, .02)
-    o = sheet("g1_%d" % i, O1 + Vector((x, y, z)), r.uniform(.34, .46), r.uniform(.26, .34), m); o.rotation_euler = (r.uniform(-.35, .35), r.uniform(-.35, .35), r.uniform(0, 6.28)); wrinkle(o, .09)
+    o = sheet("g1_%d" % i, O1 + Vector((x, y, z)), r.uniform(.4, .52), r.uniform(.3, .4), m); o.rotation_euler = (r.uniform(-.3, .3), r.uniform(-.3, .3), r.uniform(0, 6.28)); wrinkle(o, .06, r.choice([-1, 1]) * r.uniform(1.2, 2.6), r.choice(['X', 'Y']))
     if i % 2 == 0:
-        sl = sheet("g1s_%d" % i, O1 + Vector((x + .12, y + .08, z + .05)), .2, .11, m); sl.rotation_euler = (r.uniform(-.5, .5), r.uniform(-.5, .5), r.uniform(0, 6.28)); wrinkle(sl, .06)
+        sl = sheet("g1s_%d" % i, O1 + Vector((x + .12, y + .08, z + .05)), .2, .11, m); sl.rotation_euler = (r.uniform(-.5, .5), r.uniform(-.5, .5), r.uniform(0, 6.28)); wrinkle(sl, .04, r.choice([-1, 1]) * 1.8, 'X')
 # dust motes
 dm = emit_mat("dust", (1, .95, .8), 6)
 motes = []
@@ -135,7 +137,7 @@ for i in range(22):
     key(o, 1, location=o.location); key(o, 100, location=o.location + Vector((r.uniform(-.15, .15), r.uniform(-.1, .1), r.uniform(.05, .2))))
 t1 = empty("t1k", O1 + Vector((0, 0, .15)))
 area_light("key1", O1 + Vector((1.6, -1.8, 1.6)), t1, 260, 1.2, (1, .88, .7)); area_light("fill1", O1 + Vector((-1.8, -1.2, .9)), t1, 60, 1.5, (.75, .85, 1))
-camera("cam1", 1, 100, O1 + Vector((1.0, -1.9, 1.1)), O1 + Vector((.45, -1.25, .75)), O1 + Vector((0, 0, .1)), O1 + Vector((0, 0, .08)), fstop=2.8)
+camera("cam1", 1, 100, O1 + Vector((.9, -1.6, .85)), O1 + Vector((.35, -1.0, .55)), O1 + Vector((0, 0, .08)), O1 + Vector((0, 0, .06)), fstop=2.8)
 # ====================== SHOT 2: washer  (origin 30,0,0)
 O2 = Vector((30, 0, 0))
 plane("floor2", O2, (14, 14), mat("floor2", (.85, .88, .86), .12))
