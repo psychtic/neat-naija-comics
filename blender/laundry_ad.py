@@ -62,7 +62,7 @@ def fabric(name, rgb, dirty=False, rough=.85):
     return m
 def put(o, m): o.data.materials.append(m); return o
 def cube(name, loc, size, m, bevel=0):
-    bpy.ops.mesh.primitive_cube_add(location=loc); o = bpy.context.active_object; o.name = name; o.scale = size; bpy.ops.object.transform_apply(scale=True); put(o, m)
+    bpy.ops.mesh.primitive_cube_add(location=loc); o = bpy.context.active_object; o.name = name; o.scale = size; bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); put(o, m)
     if bevel:
         bv = o.modifiers.new("bv", 'BEVEL'); bv.width = bevel; bv.segments = 4
     bpy.ops.object.shade_smooth(); return o
@@ -93,7 +93,7 @@ def camera(name, frame_a, frame_b, p0, p1, t0, t1, fstop=2.8, lens=45):
     cd.dof.use_dof = True; cd.dof.focus_object = tgt; cd.dof.aperture_fstop = fstop
     key(cam, frame_a, location=Vector(p0)); key(cam, frame_b, location=Vector(p1)); key(tgt, frame_a, location=Vector(t0)); key(tgt, frame_b, location=Vector(t1))
     m = sc.timeline_markers.new(name, frame=frame_a); m.camera = cam; return cam
-green, darkgreen = (.05, .55, .22), (.02, .33, .14)
+green, darkgreen = (.0, .5, .14), (.0, .3, .1)
 # ---------- world
 sc.world = bpy.data.worlds.new("w"); wn, wl = nodes_of(sc.world)
 bg = wn["Background"]
@@ -113,7 +113,7 @@ plane("floor1", O1 + Vector((0, 0, 0)), (14, 14), floor_mat((.5, .45, .5), .8))
 plane("wall1", O1 + Vector((0, 3.2, 1.5)), (14, 5), mat("wall1", (.42, .4, .36), .95), rot=(math.pi / 2, 0, 0))
 cols = [(.12, .2, .42), (.62, .62, .58), (.5, .14, .1), (.14, .4, .25), (.7, .6, .2), (.25, .25, .3), (.45, .3, .5)]
 def sheet(name, loc, w, h, m, wr=.08):
-    bpy.ops.mesh.primitive_grid_add(x_subdivisions=70, y_subdivisions=70, size=1, location=loc); o = bpy.context.active_object; o.name = name; o.scale = (w, h, 1); bpy.ops.object.transform_apply(scale=True); put(o, m)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=70, y_subdivisions=70, size=1, location=loc); o = bpy.context.active_object; o.name = name; o.scale = (w, h, 1); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); put(o, m)
     return o
 def wrinkle(o, st=.08):
     d = o.modifiers.new("d", 'DISPLACE'); d.texture = CRUM; d.strength = st; d.mid_level = .5
@@ -140,7 +140,7 @@ camera("cam1", 1, 100, O1 + Vector((1.0, -1.9, 1.1)), O1 + Vector((.45, -1.25, .
 O2 = Vector((30, 0, 0))
 plane("floor2", O2, (14, 14), mat("floor2", (.85, .88, .86), .12))
 grad = bpy.data.materials.new("wall2"); n, l = nodes_of(grad); b = principled(grad); tc = n.new("ShaderNodeTexCoord"); gr = n.new("ShaderNodeTexGradient"); l.new(tc.outputs["Object"], gr.inputs[0])
-rp = n.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (.0, .22, .09, 1); rp.color_ramp.elements[1].color = (.08, .62, .26, 1); l.new(gr.outputs["Fac"], rp.inputs["Fac"]); l.new(rp.outputs["Color"], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .6
+rp = n.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (.0, .12, .05, 1); rp.color_ramp.elements[1].color = (.02, .42, .15, 1); l.new(gr.outputs["Fac"], rp.inputs["Fac"]); l.new(rp.outputs["Color"], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .6
 wall2 = plane("wall2", O2 + Vector((0, 1.2, 1.5)), (14, 5), grad, rot=(math.pi / 2, 0, 0))
 white = mat("wash_body", (.93, .94, .95), .22, coat_w=0) if False else mat("wash_body", (.93, .94, .95), .22)
 body = cube("washer", O2 + Vector((0, 0, .425)), (.3, .325, .425), white, bevel=.035)
@@ -221,7 +221,7 @@ sc.cycles.max_bounces = 6; sc.cycles.glossy_bounces = 4; sc.cycles.transmission_
 sc.render.use_motion_blur = True
 sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1080, 1920, SCALE
 sc.render.image_settings.file_format = 'PNG'
-for vt in ('Khronos PBR Neutral', 'AgX'):
+for vt in ('AgX',):
     try: sc.view_settings.view_transform = vt; print('VIEW', vt); break
     except Exception: pass
 sc.view_settings.look = 'None'
