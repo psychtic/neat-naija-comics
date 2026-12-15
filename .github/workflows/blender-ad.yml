@@ -30,6 +30,7 @@ jobs:
           FRAMES="${{ github.event.inputs.frames }}" SCALE=50 SAMPLES="${{ github.event.inputs.samples }}" OUTDIR=blender/frames blender -b -P blender/laundry_ad.py 2>&1 | grep -E "DOWNLOAD|FRAME|Error|rror|Traceback|File \"" | tail -40
       - name: Save previews in the repo
         run: |
+          pip install -q pillow
           mkdir -p blender/preview && rm -f blender/preview/*
           for f in blender/frames/*.png; do python3 -c "from PIL import Image;import sys;im=Image.open(sys.argv[1]).convert('RGB');im.save(sys.argv[2],quality=82)" "$f" "blender/preview/$(basename $f .png).jpg"; done
           git config user.name robot; git config user.email robot@users.noreply.github.com
