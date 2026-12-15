@@ -2,7 +2,7 @@ name: Blender test
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,13 +12,18 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq blender
+          sudo apt-get install -y -qq blender xvfb
           blender --version | head -2
       - name: Render a test van scene
         run: |
           set -o pipefail
-          blender -b -P blender/van_test.py 2>&1 | tail -25
+          ENGINE=EEVEE xvfb-run -a blender -b -P blender/van_test.py 2>&1 | tail -25
       - uses: actions/upload-artifact@v4
         with:
           name: blender-test
           path: blender/out/*.png
+      - name: Save a small preview in the repo so Claude can look at it
+        run: |
+          mkdir -p blender/preview && for f in blender/out/*.png; do python3 -c "from PIL import Image;import sys;im=Image.open(sys.argv[1]).convert('RGB');im.thumbnail((540,960));im.save(sys.argv[2],quality=80)" "$f" "blender/preview/$(basename $f .png).jpg" 2>/dev/null || cp "$f" blender/preview/; done
+          git config user.name robot; git config user.email robot@users.noreply.github.com
+          git add blender/preview && git commit -qm "Blender preview" && git pull -q --rebase && git push -q || true

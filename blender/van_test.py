@@ -23,8 +23,12 @@ for x in (-1.4, 1.4, 2.6):
 bpy.ops.object.light_add(type='SUN', location=(5,-5,10)); sun = bpy.context.active_object; sun.data.energy = 4; sun.rotation_euler = (math.radians(50),0,math.radians(30))
 sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True; sc.world.node_tree.nodes["Background"].inputs[0].default_value = (.6,.8,1,1)
 bpy.ops.object.camera_add(location=(0,-14,5), rotation=(math.radians(72),0,0)); sc.camera = bpy.context.active_object
-sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 24; sc.cycles.use_denoising = False
-sc.render.resolution_x, sc.render.resolution_y = 540, 960
+ENGINE = os.environ.get("ENGINE", "CYCLES")
+if ENGINE == "EEVEE":
+    sc.render.engine = 'BLENDER_EEVEE'; sc.eevee.taa_render_samples = 32
+else:
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 24; sc.cycles.use_denoising = False
+sc.render.resolution_x, sc.render.resolution_y = 1080, 1920
 sc.frame_start, sc.frame_end = 1, 24; sc.render.fps = 24
 sc.render.image_settings.file_format = 'PNG'
 t0 = time.time()
