@@ -27,7 +27,7 @@ jobs:
       - name: Draw the preview pictures
         run: |
           set -o pipefail
-          FRAMES="${{ github.event.inputs.frames }}" SCALE=50 SAMPLES="${{ github.event.inputs.samples }}" OUTDIR=blender/frames blender -b -P blender/laundry_ad.py 2>&1 | grep -E "DOWNLOAD|FRAME|Error|rror|Traceback|File \"" | tail -40
+          FRAMES="${{ github.event.inputs.frames }}" SCALE=50 SAMPLES="${{ github.event.inputs.samples }}" OUTDIR=blender/frames blender -b -P blender/laundry_ad.py 2>&1 | grep -E "DOWNLOAD|FRAME|VIEW|OBJ|rror|Traceback|File \"" | tail -60
       - name: Save previews in the repo
         run: |
           pip install -q pillow
