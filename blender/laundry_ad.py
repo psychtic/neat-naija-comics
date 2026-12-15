@@ -54,8 +54,8 @@ def fabric(name, rgb, dirty=False, rough=.85):
     if dirty:
         nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.5; nz.inputs["Detail"].default_value = 6; nz.inputs["Roughness"].default_value = .7
         l.new(tc.outputs["Object"], nz.inputs["Vector"])
-        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .56; ramp.color_ramp.elements[1].position = .68
-        ramp.color_ramp.elements[0].color = (*rgb, 1); ramp.color_ramp.elements[1].color = (.07, .045, .025, 1)
+        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .44; ramp.color_ramp.elements[1].position = .52
+        ramp.color_ramp.elements[0].color = (rgb[0] * .7, rgb[1] * .7, rgb[2] * .7, 1); ramp.color_ramp.elements[1].color = (.035, .025, .015, 1)
         l.new(nz.outputs["Fac"], ramp.inputs["Fac"]); l.new(ramp.outputs["Color"], b.inputs["Base Color"])
     else:
         b.inputs["Base Color"].default_value = (*rgb, 1)
