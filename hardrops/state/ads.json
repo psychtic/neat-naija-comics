@@ -164,6 +164,33 @@
    "ig_story_id": "18093297668270343"
   },
   "orders": 0,
+  "learned": true,
+  "no_data": true
+ },
+ {
+  "date": "2026-12-16",
+  "code": "D1216",
+  "genes": {
+   "hook": "compare",
+   "body": "-",
+   "palette": "neon",
+   "cta": "send",
+   "bpm": 140
+  },
+  "variant": [
+   "YOU VS",
+   "THE LAUNDRY.",
+   "WE'LL",
+   "WIN IT."
+  ],
+  "variant_key": "compare:1:YOU VS|THE LAUNDRY.|WE'LL|WIN IT.",
+  "reason": "hook=compare (no data yet), body=D (no data yet), palette=neon (no data yet), cta=send (no data yet), bpm=140 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "2275348029712325",
+   "ig_story_id": "18087248429547483"
+  },
+  "orders": 0,
   "learned": false
  }
 ]
