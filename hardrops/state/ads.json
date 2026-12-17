@@ -192,5 +192,31 @@
   },
   "orders": 0,
   "learned": false
+ },
+ {
+  "date": "2026-12-17",
+  "code": "D1217",
+  "genes": {
+   "hook": "price",
+   "body": "C",
+   "palette": "neon",
+   "cta": "chat",
+   "bpm": 120
+  },
+  "variant": [
+   "LAUNDRY",
+   "FROM ₦800.",
+   "NO",
+   "STRESS."
+  ],
+  "variant_key": "price:1:LAUNDRY|FROM ₦800.|NO|STRESS.",
+  "reason": "hook=price (no data yet), body=C (no data yet), palette=neon (no data yet), cta=chat (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1494255819336647",
+   "ig_story_id": "18362267866174162"
+  },
+  "orders": 0,
+  "learned": false
  }
 ]
