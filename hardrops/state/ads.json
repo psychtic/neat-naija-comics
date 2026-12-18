@@ -191,7 +191,8 @@
    "ig_story_id": "18087248429547483"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-17",
@@ -215,6 +216,32 @@
    "story_errors": [],
    "fb_story_id": "1494255819336647",
    "ig_story_id": "18362267866174162"
+  },
+  "orders": 0,
+  "learned": false
+ },
+ {
+  "date": "2026-12-18",
+  "code": "D1218",
+  "genes": {
+   "hook": "myth",
+   "body": "-",
+   "palette": "neon",
+   "cta": "send",
+   "bpm": 120
+  },
+  "variant": [
+   "3 LAUNDRY",
+   "MYTHS.",
+   "BUSTED.",
+   "FAST."
+  ],
+  "variant_key": "myth:0:3 LAUNDRY|MYTHS.|BUSTED.|FAST.",
+  "reason": "hook=myth (no data yet), body=C (no data yet), palette=neon (no data yet), cta=send (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "2070143100369542",
+   "ig_story_id": "18203873923384488"
   },
   "orders": 0,
   "learned": false
