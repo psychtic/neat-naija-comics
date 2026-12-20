@@ -245,7 +245,8 @@
    "ig_story_id": "18203873923384488"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-19",
@@ -269,6 +270,32 @@
    "story_errors": [],
    "fb_story_id": "1174724358680191",
    "ig_story_id": "18044056622854375"
+  },
+  "orders": 0,
+  "learned": false
+ },
+ {
+  "date": "2026-12-20",
+  "code": "D1220",
+  "genes": {
+   "hook": "pain",
+   "body": "D",
+   "palette": "deepgreen",
+   "cta": "send",
+   "bpm": 120
+  },
+  "variant": [
+   "DIRTY",
+   "CLOTHES?",
+   "NOT YOUR",
+   "PROBLEM."
+  ],
+  "variant_key": "pain:0:DIRTY|CLOTHES?|NOT YOUR|PROBLEM.",
+  "reason": "hook=pain (no data yet), body=D (no data yet), palette=deepgreen (testing), cta=send (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1779116036523269",
+   "ig_story_id": "18000913560080516"
   },
   "orders": 0,
   "learned": false
