@@ -272,7 +272,8 @@
    "ig_story_id": "18044056622854375"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-20",
@@ -296,6 +297,32 @@
    "story_errors": [],
    "fb_story_id": "1779116036523269",
    "ig_story_id": "18000913560080516"
+  },
+  "orders": 0,
+  "learned": false
+ },
+ {
+  "date": "2026-12-21",
+  "code": "D1221",
+  "genes": {
+   "hook": "compare",
+   "body": "-",
+   "palette": "neon",
+   "cta": "chat",
+   "bpm": 120
+  },
+  "variant": [
+   "WASH IT",
+   "YOURSELF?",
+   "OR LET",
+   "US."
+  ],
+  "variant_key": "compare:0:WASH IT|YOURSELF?|OR LET|US.",
+  "reason": "hook=compare (testing), body=B (no data yet), palette=neon (no data yet), cta=chat (testing), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "989622817347712",
+   "ig_story_id": "18150270217598254"
   },
   "orders": 0,
   "learned": false
