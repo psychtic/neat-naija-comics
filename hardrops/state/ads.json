@@ -326,7 +326,8 @@
    "ig_story_id": "18150270217598254"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-22",
@@ -350,6 +351,32 @@
    "story_errors": [],
    "fb_story_id": "1128899253479584",
    "ig_story_id": "18106044299390520"
+  },
+  "orders": 0,
+  "learned": false
+ },
+ {
+  "date": "2026-12-23",
+  "code": "D1223",
+  "genes": {
+   "hook": "case",
+   "body": "-",
+   "palette": "neon",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "QUICK",
+   "CASE STUDY.",
+   "ONE ORDER.",
+   "NO STRESS."
+  ],
+  "variant_key": "case:0:QUICK|CASE STUDY.|ONE ORDER.|NO STRESS.",
+  "reason": "hook=case (no data yet), body=D (no data yet), palette=neon (testing), cta=book (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "2047812012847323",
+   "ig_story_id": "18102456065397801"
   },
   "orders": 0,
   "learned": false
