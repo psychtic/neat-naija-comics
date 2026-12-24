@@ -353,7 +353,8 @@
    "ig_story_id": "18106044299390520"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-23",
