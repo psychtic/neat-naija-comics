@@ -380,6 +380,33 @@
    "ig_story_id": "18102456065397801"
   },
   "orders": 0,
+  "learned": true,
+  "no_data": true
+ },
+ {
+  "date": "2026-12-25",
+  "code": "D1225",
+  "genes": {
+   "hook": "myth",
+   "body": "-",
+   "palette": "deepgreen",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "3 LAUNDRY",
+   "MYTHS.",
+   "BUSTED.",
+   "FAST."
+  ],
+  "variant_key": "myth:0:3 LAUNDRY|MYTHS.|BUSTED.|FAST.",
+  "reason": "hook=myth (no data yet), body=D (no data yet), palette=deepgreen (no data yet), cta=book (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1187762513740150",
+   "ig_story_id": "18134450156311222"
+  },
+  "orders": 0,
   "learned": false
  }
 ]
