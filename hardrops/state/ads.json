@@ -434,7 +434,8 @@
    "ig_story_id": "18140339599874857"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2026-12-27",
@@ -458,6 +459,32 @@
    "story_errors": [],
    "fb_story_id": "1917528662597343",
    "ig_story_id": "18114208552945612"
+  },
+  "orders": 0,
+  "learned": false
+ },
+ {
+  "date": "2026-12-28",
+  "code": "D1228",
+  "genes": {
+   "hook": "price",
+   "body": "C",
+   "palette": "sunrise",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "SHIRT",
+   "₦800.",
+   "YES,",
+   "REALLY."
+  ],
+  "variant_key": "price:0:SHIRT|₦800.|YES,|REALLY.",
+  "reason": "hook=price (testing), body=C (testing), palette=sunrise (no data yet), cta=book (no data yet), bpm=120 (testing)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "2147158285985725",
+   "ig_story_id": "17959104459083029"
   },
   "orders": 0,
   "learned": false
