@@ -480,11 +480,11 @@
    "REALLY."
   ],
   "variant_key": "price:0:SHIRT|₦800.|YES,|REALLY.",
-  "reason": "hook=price (testing), body=C (testing), palette=sunrise (no data yet), cta=book (no data yet), bpm=120 (testing)",
+  "reason": "same ad as earlier today, rebuilt so every place shows the identical video",
   "posted": {
    "story_errors": [],
-   "fb_story_id": "2147158285985725",
-   "ig_story_id": "17959104459083029"
+   "fb_story_id": "1659471996218894",
+   "ig_story_id": "18218771143323358"
   },
   "orders": 0,
   "learned": false
