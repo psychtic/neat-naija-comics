@@ -490,5 +490,31 @@
   "orders": 0,
   "learned": true,
   "no_data": true
+ },
+ {
+  "date": "2026-12-31",
+  "code": "D1231",
+  "genes": {
+   "hook": "case",
+   "body": "-",
+   "palette": "gold",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "HOW ONE",
+   "ORDER WORKS.",
+   "START TO",
+   "FINISH."
+  ],
+  "variant_key": "case:2:HOW ONE|ORDER WORKS.|START TO|FINISH.",
+  "reason": "hook=case (no data yet), body=C (no data yet), palette=gold (no data yet), cta=book (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1168591665933140",
+   "ig_story_id": "18465047002120147"
+  },
+  "orders": 0,
+  "learned": false
  }
 ]
