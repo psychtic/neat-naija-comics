@@ -516,5 +516,31 @@
   },
   "orders": 0,
   "learned": false
+ },
+ {
+  "date": "2027-01-01",
+  "code": "D0101",
+  "genes": {
+   "hook": "time",
+   "body": "D",
+   "palette": "gold",
+   "cta": "book",
+   "bpm": 120
+  },
+  "variant": [
+   "NO TIME",
+   "TO WASH?",
+   "WE GOT",
+   "YOU."
+  ],
+  "variant_key": "time:0:NO TIME|TO WASH?|WE GOT|YOU.",
+  "reason": "hook=time (no data yet), body=D (no data yet), palette=gold (no data yet), cta=book (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "1198354579346578",
+   "ig_story_id": "18051525641832672"
+  },
+  "orders": 0,
+  "learned": false
  }
 ]
