@@ -515,7 +515,8 @@
    "ig_story_id": "18465047002120147"
   },
   "orders": 0,
-  "learned": false
+  "learned": true,
+  "no_data": true
  },
  {
   "date": "2027-01-01",
@@ -539,6 +540,32 @@
    "story_errors": [],
    "fb_story_id": "1198354579346578",
    "ig_story_id": "18051525641832672"
+  },
+  "orders": 0,
+  "learned": false
+ },
+ {
+  "date": "2027-01-02",
+  "code": "D0102",
+  "genes": {
+   "hook": "compare",
+   "body": "-",
+   "palette": "gold",
+   "cta": "chat",
+   "bpm": 120
+  },
+  "variant": [
+   "YOU VS",
+   "THE LAUNDRY.",
+   "WE'LL",
+   "WIN IT."
+  ],
+  "variant_key": "compare:1:YOU VS|THE LAUNDRY.|WE'LL|WIN IT.",
+  "reason": "hook=compare (no data yet), body=C (no data yet), palette=gold (no data yet), cta=chat (no data yet), bpm=120 (no data yet)",
+  "posted": {
+   "story_errors": [],
+   "fb_story_id": "2582367965506625",
+   "ig_story_id": "18004650261111479"
   },
   "orders": 0,
   "learned": false
